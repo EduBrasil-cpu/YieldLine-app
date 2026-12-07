@@ -1,3 +1,9 @@
+// src/translations.js
+//
+// Central place for English/Pidgin text. Import { t } and call
+// t('key', language) anywhere in the app. Add new keys here as more
+// screens get translated, rather than hardcoding strings inline.
+
 export const translations = {
   en: {
     dashboard: "Dashboard",
@@ -20,6 +26,29 @@ export const translations = {
     encouragement: "The more you record, the more money you can borrow.",
     forgot_pin: "Forgot your PIN?",
     reset_pin: "Reset PIN",
+    privacy: "Privacy",
+    why_this_score: "Why this score?",
+    hide_details: "Hide details",
+    not_enough_data: "Not enough data yet",
+    not_enough_data_sub: "You need 3 confirmed sales to get a score. Record your sales and send the confirm link to your buyers.",
+    confidence: "Confidence",
+    conf_none: "Not yet",
+    conf_low: "Low",
+    conf_medium: "Medium",
+    conf_high: "High",
+    how_to_improve: "How to improve",
+    status_pending: "Waiting for confirmation",
+    status_confirmed: "Confirmed",
+    status_verified: "Verified",
+    status_disputed: "Disputed",
+    send_confirm_link: "Send confirm link",
+    copy_link: "Copy link",
+    link_copied: "Link copied",
+    buyer_name: "Name of the other person",
+    buyer_phone: "Their phone number",
+    buyer_phone_help: "We send them a link to confirm. A confirmed trade counts toward your score.",
+    add_buyer_details: "Add their details so they can confirm",
+    borrow_note: "This is only an estimate. Lenders decide, and this is not a loan offer.",
   },
   pcm: {
     dashboard: "Dashboard",
@@ -42,6 +71,29 @@ export const translations = {
     encouragement: "The more you write your trade, the more money you fit borrow.",
     forgot_pin: "You forget your PIN?",
     reset_pin: "Change PIN",
+    privacy: "Privacy",
+    why_this_score: "Why I get this score?",
+    hide_details: "Hide am",
+    not_enough_data: "Data never reach yet",
+    not_enough_data_sub: "You need 3 sales wey buyer don confirm before you go get score. Write your sales, then send confirm link give your buyers.",
+    confidence: "How sure we be",
+    conf_none: "Not yet",
+    conf_low: "Small",
+    conf_medium: "Middle",
+    conf_high: "Strong",
+    how_to_improve: "How you fit do better",
+    status_pending: "We dey wait for buyer",
+    status_confirmed: "Buyer don confirm",
+    status_verified: "We don check am",
+    status_disputed: "Buyer talk say no",
+    send_confirm_link: "Send confirm link",
+    copy_link: "Copy link",
+    link_copied: "Link don copy",
+    buyer_name: "Name of the other person",
+    buyer_phone: "Their phone number",
+    buyer_phone_help: "We go send them link to confirm. Trade wey dem confirm go count for your score.",
+    add_buyer_details: "Add their details make dem fit confirm",
+    borrow_note: "Na just estimate. Lender go decide, e no be loan offer.",
   },
 };
 

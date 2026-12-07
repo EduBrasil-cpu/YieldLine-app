@@ -82,13 +82,15 @@ function SubmitButton({ children, disabled, onClick }) {
 export default function Wallet({ profileId, email }) {
   const [wallet, setWallet] = useState(null);
   const [transactions, setTransactions] = useState([]);
-  const [modal, setModal] = useState(null);
+  const [modal, setModal] = useState(null); // "topup" | "bill" | null
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [success, setSuccess] = useState(null);
 
+  // Top-up form state
   const [topupAmount, setTopupAmount] = useState("");
 
+  // Bill payment form state
   const [billType, setBillType] = useState("airtime");
   const [billReference, setBillReference] = useState("");
   const [billAmount, setBillAmount] = useState("");
@@ -96,6 +98,9 @@ export default function Wallet({ profileId, email }) {
   async function loadWallet() {
     const { data: w } = await supabase.from("wallets").select("*").eq("profile_id", profileId).maybeSingle();
     if (!w) {
+      // First time this trader has opened the wallet tab: create it in
+      // pending_kyc status. It becomes active once Paystack customer
+      // verification succeeds (handled server-side, not here).
       const { data: created } = await supabase
         .from("wallets")
         .insert({ profile_id: profileId })
@@ -146,6 +151,9 @@ export default function Wallet({ profileId, email }) {
       setError(data.error);
       return;
     }
+    // Send the trader to Paystack's secure checkout page. They come back
+    // to the app afterward; the webhook (server-side) is what actually
+    // confirms the payment and credits the wallet, not this redirect.
     window.location.href = data.authorization_url;
   }
 
@@ -191,6 +199,7 @@ export default function Wallet({ profileId, email }) {
 
   return (
     <div>
+      {/* Balance */}
       <div style={{ background: C.panel, border: `1px solid ${C.border}`, borderRadius: 16, padding: "22px 20px", textAlign: "center", marginBottom: 18 }}>
         <div style={{ fontFamily: "'IBM Plex Sans', sans-serif", fontSize: 13, color: C.muted, marginBottom: 6 }}>Wallet balance</div>
         <div style={{ fontFamily: "'Space Grotesk', sans-serif", fontSize: 32, fontWeight: 700, color: C.text }}>
@@ -203,6 +212,7 @@ export default function Wallet({ profileId, email }) {
         )}
       </div>
 
+      {/* Actions */}
       <div style={{ display: "flex", gap: 12, marginBottom: 22 }}>
         <button onClick={() => setModal("topup")} style={{
           flex: 1, display: "flex", flexDirection: "column", alignItems: "center", gap: 8,
@@ -223,10 +233,14 @@ export default function Wallet({ profileId, email }) {
         </button>
       </div>
 
+      {/* Sending money out to other accounts isn't available yet — this
+          is a Paystack Starter Business restriction, not a bug. It lifts
+          once Yieldline upgrades to Registered Business (needs CAC). */}
       <div style={{ fontFamily: "'IBM Plex Sans', sans-serif", fontSize: 12, color: C.muted, textAlign: "center", marginBottom: 18, padding: "0 8px" }}>
         Sending money to other accounts isn't available yet. You can top up your wallet and pay bills for now.
       </div>
 
+      {/* Transaction history */}
       <div style={{ background: C.panel, border: `1px solid ${C.border}`, borderRadius: 14, padding: "16px 18px" }}>
         <div style={{ fontFamily: "'Space Grotesk', sans-serif", fontSize: 15, fontWeight: 700, color: C.text, marginBottom: 6 }}>
           Recent activity
@@ -239,6 +253,7 @@ export default function Wallet({ profileId, email }) {
         {transactions.map(tx => <TxRow key={tx.id} tx={tx} />)}
       </div>
 
+      {/* Top up modal */}
       {modal === "topup" && (
         <Modal title="Top up wallet" onClose={() => setModal(null)}>
           <Field label="Amount (₦)" type="number" value={topupAmount} onChange={e => setTopupAmount(e.target.value)} placeholder="0.00" />
@@ -250,6 +265,7 @@ export default function Wallet({ profileId, email }) {
         </Modal>
       )}
 
+      {/* Pay bill modal */}
       {modal === "bill" && (
         <Modal title="Pay a bill" onClose={() => setModal(null)}>
           <div style={{ display: "flex", gap: 8, marginBottom: 14 }}>

@@ -4,6 +4,15 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Yieldline</title>
+    <script>
+      function showErr(m) {
+        var d = document.getElementById("err");
+        if (!d) { d = document.createElement("pre"); d.id = "err"; d.style.cssText = "white-space:pre-wrap;word-break:break-word;padding:16px;color:#b00;font-size:14px"; document.body.appendChild(d); }
+        d.textContent += m + "\n\n";
+      }
+      window.addEventListener("error", function (e) { showErr("ERROR: " + e.message + " " + (e.filename || "") + ":" + (e.lineno || "")); });
+      window.addEventListener("unhandledrejection", function (e) { showErr("PROMISE: " + (e.reason && e.reason.message ? e.reason.message : e.reason)); });
+    </script>
   </head>
   <body>
     <div id="root"></div>

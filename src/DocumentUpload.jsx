@@ -22,7 +22,7 @@ function fileToBase64(file) {
 }
 
 export default function DocumentUpload({ profileId, language = "en", onRecordsAdded }) {
-  const [mode, setMode] = useState("text");
+  const [mode, setMode] = useState("text"); // "text" | "photo"
   const [text, setText] = useState("");
   const [imageFile, setImageFile] = useState(null);
   const [imagePreview, setImagePreview] = useState(null);

@@ -1,0 +1,19 @@
+[build]
+  command = "npm run build"
+  publish = "dist"
+  functions = "netlify/functions"
+
+[functions]
+  node_bundler = "esbuild"
+
+# Lender API: must come BEFORE the catch-all below.
+[[redirects]]
+  from = "/api/v1/*"
+  to = "/.netlify/functions/lender-api/:splat"
+  status = 200
+
+# Single page app: /confirm/<token> and /lender must load the app.
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200

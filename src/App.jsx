@@ -11,7 +11,15 @@ import DocumentUpload from "./DocumentUpload";
 import ManualTradeEntry from "./ManualTradeEntry";
 import { t } from "./translations";
 import TradePayments from "./TradePayments";
+import ScoreCard from "./ScoreCard";
+import TradeRecordRow from "./TradeRecordRow";
+import ConsentCenter from "./ConsentCenter";
+import ConfirmTrade from "./ConfirmTrade";
+import LenderApp from "./LenderApp";
+import LoansCard from "./LoansCard";
+import Batches from "./Batches";
 
+/* ---------------- Colors ---------------- */
 const C = {
   bg: "#0e271f",
   panel: "#12352a",
@@ -22,6 +30,9 @@ const C = {
   warn: "#E3B341",
 };
 
+// Score scale is now 300 to 850, matching the Yieldline scoring model.
+// This used to be out of 900 — changed here to stay in sync with the
+// database scoring function (calculate_vertical_score).
 const SCORE_MAX = 850;
 const SCORE_MIN = 300;
 
@@ -113,7 +124,7 @@ function RecordRow({ r }) {
   );
 }
 
-function BorrowCard({ score }) {
+function BorrowCard({ score, language }) {
   const pct = Math.max(0, Math.min((score - SCORE_MIN) / (SCORE_MAX - SCORE_MIN), 1));
   const limit = Math.round(pct * 3000000);
   return (
@@ -132,6 +143,9 @@ function BorrowCard({ score }) {
       </div>
       <div style={{ fontFamily: "'IBM Plex Sans', sans-serif", fontSize: 12.5, color: C.muted }}>
         Keep recording your sales to borrow more.
+      </div>
+      <div style={{ fontFamily: "'IBM Plex Sans', sans-serif", fontSize: 11.5, color: C.muted, marginTop: 6 }}>
+        {t("borrow_note", language)}
       </div>
     </div>
   );
@@ -179,16 +193,30 @@ function ChecklistRow({ item, onToggle }) {
   );
 }
 
-export default function SimpleYieldline() {
+// Routing without a library: /confirm/<token> is the public page buyers open,
+// /lender is the lender dashboard, everything else is the trader app.
+export default function App() {
+  const path = window.location.pathname;
+  if (path.startsWith("/confirm/")) {
+    return <ConfirmTrade token={path.split("/")[2] || ""} />;
+  }
+  if (path.startsWith("/lender")) {
+    return <LenderApp />;
+  }
+  return <SimpleYieldline />;
+}
+
+function SimpleYieldline() {
   const [session, setSession] = useState(null);
   const [checkingSession, setCheckingSession] = useState(true);
-  const [tab, setTab] = useState("dashboard");
+  const [tab, setTab] = useState("dashboard"); // "dashboard" | "wallet" | "documents" | "pay"
   const [type, setType] = useState("grain");
   const [items, setItems] = useState([]);
   const [profile, setProfile] = useState(null);
   const [records, setRecords] = useState([]);
   const [group, setGroup] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [reloadKey, setReloadKey] = useState(0);
   const isGrain = type === "grain";
 
   useEffect(() => {
@@ -206,6 +234,7 @@ export default function SimpleYieldline() {
     if (!session) return;
     async function load() {
       setLoading(true);
+      // Each signed-in farmer sees only their own profile, enforced by RLS too.
       const { data: profiles } = await supabase.from("profiles").select("*").eq("user_id", session.user.id).limit(1);
       const p = profiles?.[0];
       setProfile(p);
@@ -234,13 +263,19 @@ export default function SimpleYieldline() {
       setLoading(false);
     }
     load();
-  }, [type, session]);
+  }, [type, session, reloadKey]);
 
   const toggleItem = async (id, currentDone) => {
     setItems(items.map(it => it.id === id ? { ...it, done: !currentDone } : it));
     await supabase.from("checklist_items").update({ done: !currentDone }).eq("id", id);
   };
 
+  // Score now comes from calculate_vertical_score() in the database,
+  // recalculated automatically whenever records, checklist items, or trade
+  // references change. The app just reads the current value, it never
+  // computes or increments it client-side. The fresh schema stores a
+  // single score_total per trader rather than separate grain/livestock
+  // scores.
   const score = profile ? profile.score_total : SCORE_MIN;
   const moneyIn = records.filter(r => r.direction === "in").reduce((sum, r) => sum + Number(r.amount), 0);
   const moneyOut = records.filter(r => r.direction === "out").reduce((sum, r) => sum + Number(r.amount), 0);
@@ -253,6 +288,9 @@ export default function SimpleYieldline() {
     return <Auth onSignedIn={() => {}} />;
   }
 
+  // New farmers, or anyone who hasn't completed verification yet, see the
+  // onboarding flow before the dashboard. consent_status is null until they
+  // complete it once.
   if (!loading && profile && !profile.consent_status) {
     return (
       <Onboarding
@@ -278,6 +316,7 @@ export default function SimpleYieldline() {
         button { font-family: inherit; }
       `}</style>
       <div style={{ maxWidth: 480, margin: "0 auto", padding: "24px 18px" }}>
+        {/* Greeting */}
         <div style={{ textAlign: "center", marginBottom: 22, position: "relative" }}>
           <div style={{ fontFamily: "'Space Grotesk', sans-serif", fontSize: 20, fontWeight: 700, color: C.text }}>
             Welcome back
@@ -293,20 +332,22 @@ export default function SimpleYieldline() {
           </button>
         </div>
 
+        {/* Top-level tabs */}
         <div style={{ display: "flex", gap: 8, marginBottom: 8, background: C.panel, borderRadius: 12, padding: 4 }}>
-          {["dashboard", "wallet", "pay", "documents"].map(tabKey => (
+          {["dashboard", "wallet", "pay", "documents", "business", "privacy"].map(tabKey => (
             <button key={tabKey} onClick={() => setTab(tabKey)} style={{
               flex: 1, padding: "10px 0", borderRadius: 9, border: "none",
               background: tab === tabKey ? C.good : "transparent",
               color: tab === tabKey ? "#0e271f" : C.muted,
-              fontFamily: "'Space Grotesk', sans-serif", fontSize: 13.5, fontWeight: 700,
+              fontFamily: "'Space Grotesk', sans-serif", fontSize: 10.5, fontWeight: 700,
               cursor: "pointer", textTransform: "capitalize"
             }}>
-              {t(tabKey, profile.language)}
+              {tabKey === "business" ? "Business" : t(tabKey, profile.language)}
             </button>
           ))}
         </div>
 
+        {/* Language toggle */}
         <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 12 }}>
           {["en", "pcm"].map(lang => (
             <button key={lang} onClick={async () => {
@@ -328,43 +369,62 @@ export default function SimpleYieldline() {
           <WalletScreen profileId={profile.id} email={session.user.email} language={profile.language} />
         ) : tab === "pay" ? (
           <TradePayments profileId={profile.id} language={profile.language} />
+        ) : tab === "business" ? (
+          <>
+            <LoansCard />
+            <Batches profileId={profile.id} />
+          </>
+        ) : tab === "privacy" ? (
+          <ConsentCenter />
         ) : tab === "documents" ? (
           <>
-            <ManualTradeEntry profileId={profile.id} language={profile.language} />
+            <ManualTradeEntry profileId={profile.id} language={profile.language} onSaved={() => setReloadKey(k => k + 1)} />
             <div style={{ height: 20 }} />
             <DocumentUpload profileId={profile.id} language={profile.language} />
           </>
         ) : (
         <>
-        <ScoreCircle score={score} />
+        {/* Score */}
+        <ScoreCard profile={profile} language={profile.language} />
         <div style={{ height: 22 }} />
 
+        {/* What are you here for */}
         <div style={{ textAlign: "center", fontFamily: "'IBM Plex Sans', sans-serif", fontSize: 13, color: C.muted, marginBottom: 10 }}>
           What do you want to see?
         </div>
         <BigToggle type={type} setType={setType} />
         <div style={{ height: 22 }} />
 
+        {/* Money in / out */}
         <div style={{ display: "flex", gap: 12 }}>
           <MoneyCard inFlow label="Money you got" amount={`₦${moneyIn.toLocaleString()}`} icon={<Coins size={26} color={C.good} />} />
           <MoneyCard label="Money you spent" amount={`₦${moneyOut.toLocaleString()}`} icon={<Coins size={26} color={C.warn} />} />
         </div>
         <div style={{ height: 22 }} />
 
-        <BorrowCard score={score} />
-        <div style={{ height: 22 }} />
+        {profile.score_status === "scored" && <BorrowCard score={score} language={profile.language} />}
+        {profile.score_status === "scored" && <div style={{ height: 22 }} />}
 
+        {/* Records */}
         <div style={{ background: C.panel, border: `1px solid ${C.border}`, borderRadius: 14, padding: "16px 18px" }}>
           <div style={{ fontFamily: "'Space Grotesk', sans-serif", fontSize: 15, fontWeight: 700, color: C.text, marginBottom: 6 }}>
             What you did recently
           </div>
-          {records.map((r) => <RecordRow key={r.id} r={r} />)}
+          {records.map((r) => (
+            <TradeRecordRow key={r.id} r={r} language={profile.language} onChanged={() => setReloadKey(k => k + 1)} />
+          ))}
+          {records.length === 0 && (
+            <div style={{ fontFamily: "'IBM Plex Sans', sans-serif", fontSize: 13, color: C.muted, padding: "12px 0" }}>
+              Nothing recorded yet. Go to Documents to log your first sale.
+            </div>
+          )}
         </div>
         <div style={{ height: 22 }} />
 
         <GroupCard members={group} />
         <div style={{ height: 22 }} />
 
+        {/* Checklist — livestock only */}
         {!isGrain && (
           <div style={{ background: C.panel, border: `1px solid ${C.border}`, borderRadius: 14, padding: "16px 18px" }}>
             <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
@@ -381,6 +441,7 @@ export default function SimpleYieldline() {
         )}
         <div style={{ height: 22 }} />
 
+        {/* Encouragement */}
         <div style={{ textAlign: "center", fontFamily: "'IBM Plex Sans', sans-serif", fontSize: 13.5, color: C.muted, padding: "0 12px" }}>
           {t("encouragement", profile.language)}
         </div>

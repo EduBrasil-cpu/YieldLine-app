@@ -18,10 +18,88 @@ function phoneToEmail(phone) {
   const digitsOnly = phone.replace(/\D/g, "");
   return `${digitsOnly}@yieldline.ng`;
 }
-
 function pinToPassword(pin) {
   // Supabase requires 6+ characters; this pads a 4-digit PIN safely.
   return `pin-${pin}`;
+}
+
+// ---- Validation (fixes the bug: length-only checks let letters and junk through) ----
+
+const NIGERIAN_MOBILE_PREFIXES = [
+  "0700","0701","0702","0703","0704","0705","0706","0707","0708","0709",
+  "0801","0802","0803","0804","0805","0806","0807","0808","0809",
+  "0810","0811","0812","0813","0814","0815","0816","0817","0818","0819",
+  "0901","0902","0903","0904","0905","0906","0907","0908","0909",
+  "0915","0916","0917","0918",
+];
+
+function validatePhone(rawInput) {
+  if (!rawInput || rawInput.trim() === "") {
+    return "Please enter your phone number.";
+  }
+  const input = rawInput.trim();
+
+  // This is the exact bug: a name typed here used to pass. Block letters outright.
+  if (/[a-zA-Z]/.test(input)) {
+    return "Phone number cannot contain letters.";
+  }
+
+  const digitsOnly = input.replace(/[\s-]/g, "");
+
+  if (!/^[0-9+]+$/.test(digitsOnly)) {
+    return "Phone number contains invalid characters.";
+  }
+
+  let normalized;
+  if (digitsOnly.startsWith("+234")) {
+    if (digitsOnly.length !== 14) return "Please enter your full phone number.";
+    normalized = "0" + digitsOnly.slice(4);
+  } else if (digitsOnly.startsWith("234")) {
+    if (digitsOnly.length !== 13) return "Please enter your full phone number.";
+    normalized = "0" + digitsOnly.slice(3);
+  } else if (digitsOnly.startsWith("0")) {
+    if (digitsOnly.length !== 11) return "Please enter your full phone number.";
+    normalized = digitsOnly;
+  } else {
+    return "Phone number should start with 0 or +234.";
+  }
+
+  const prefix = normalized.slice(0, 4);
+  if (!NIGERIAN_MOBILE_PREFIXES.includes(prefix)) {
+    return "This doesn't look like a real Nigerian mobile number.";
+  }
+
+  return null; // valid
+}
+
+function validatePin(rawInput) {
+  if (!rawInput || rawInput.trim() === "") {
+    return "Please enter a PIN.";
+  }
+  if (!/^[0-9]+$/.test(rawInput)) {
+    return "PIN must be numbers only.";
+  }
+  if (rawInput.length < 4) {
+    return "Your PIN should be at least 4 numbers.";
+  }
+  return null; // valid
+}
+
+function validateName(rawInput) {
+  if (!rawInput || rawInput.trim() === "") {
+    return "Please enter your name.";
+  }
+  const input = rawInput.trim();
+  if (/^[0-9]+$/.test(input)) {
+    return "Name cannot be only numbers.";
+  }
+  if (!/^[a-zA-Z\u00C0-\u024F\s'.-]+$/.test(input)) {
+    return "Name contains invalid characters.";
+  }
+  if (input.length < 2) {
+    return "Please enter your full name.";
+  }
+  return null; // valid
 }
 
 const bigInput = {
@@ -50,18 +128,61 @@ const bigButton = {
 };
 
 export default function Auth({ onSignedIn }) {
-  const [mode, setMode] = useState("login"); // "login" | "signup"
+  const [mode, setMode] = useState("login"); // "login" | "signup" | "forgot"
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [pin, setPin] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
+  // Forgot-PIN flow state
+  const [forgotAnswer, setForgotAnswer] = useState("");
+  const [forgotNewPin, setForgotNewPin] = useState("");
+  const [forgotSuccess, setForgotSuccess] = useState(false);
+
+  async function handleForgotSubmit(e) {
+    e.preventDefault();
+    setError("");
+    const phoneError = validatePhone(phone);
+    if (phoneError) { setError(phoneError); return; }
+    if (!forgotAnswer.trim()) { setError("Enter the answer to your security question."); return; }
+    const pinError = validatePin(forgotNewPin);
+    if (pinError) { setError(pinError); return; }
+
+    setLoading(true);
+    try {
+      const res = await fetch("/.netlify/functions/reset-pin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ phone, security_answer: forgotAnswer, new_pin: forgotNewPin }),
+      });
+      const data = await res.json();
+      if (data.error) {
+        setError(data.error);
+      } else {
+        setForgotSuccess(true);
+      }
+    } catch (err) {
+      setError("Could not reach the server. Please try again.");
+    }
+    setLoading(false);
+  }
+
   async function handleSubmit(e) {
     e.preventDefault();
     setError("");
-    if (phone.length < 7) { setError("Please enter your full phone number."); return; }
-    if (pin.length < 4) { setError("Your PIN should be at least 4 numbers."); return; }
+
+    // Name is only required and validated during signup, not login.
+    if (mode === "signup") {
+      const nameError = validateName(name);
+      if (nameError) { setError(nameError); return; }
+    }
+
+    const phoneError = validatePhone(phone);
+    if (phoneError) { setError(phoneError); return; }
+
+    const pinError = validatePin(pin);
+    if (pinError) { setError(pinError); return; }
 
     setLoading(true);
     const email = phoneToEmail(phone);
@@ -74,7 +195,7 @@ export default function Auth({ onSignedIn }) {
       // Create the farmer's profile row right after signup
       const { error: profileError } = await supabase.from("profiles").insert({
         user_id: data.user.id,
-        name: name || "Farmer",
+        name: name.trim(),
         phone,
       });
       if (profileError) { setError(profileError.message); setLoading(false); return; }
@@ -94,6 +215,7 @@ export default function Auth({ onSignedIn }) {
       const { error: signInError } = await supabase.auth.signInWithPassword({ email, password });
       if (signInError) { setError("Phone number or PIN is not correct."); setLoading(false); return; }
     }
+
     setLoading(false);
     onSignedIn();
   }
@@ -105,6 +227,61 @@ export default function Auth({ onSignedIn }) {
         * { box-sizing: border-box; }
         input::placeholder { color: #8FA79C; }
       `}</style>
+      {mode === "forgot" ? (
+        <form onSubmit={handleForgotSubmit} style={{ width: "100%", maxWidth: 380 }}>
+          <div style={{ textAlign: "center", marginBottom: 28 }}>
+            <div style={{ fontFamily: "'Space Grotesk', sans-serif", fontSize: 26, fontWeight: 700, color: C.text }}>Yieldline</div>
+            <div style={{ fontFamily: "'IBM Plex Sans', sans-serif", fontSize: 14, color: C.muted, marginTop: 4 }}>
+              Reset your PIN
+            </div>
+          </div>
+
+          {forgotSuccess ? (
+            <>
+              <div style={{ color: C.good, fontFamily: "'IBM Plex Sans', sans-serif", fontSize: 14, textAlign: "center", marginBottom: 18 }}>
+                Your PIN has been reset. You can sign in now.
+              </div>
+              <button type="button" onClick={() => { setMode("login"); setForgotSuccess(false); setForgotAnswer(""); setForgotNewPin(""); setError(""); }} style={bigButton}>
+                Back to sign in
+              </button>
+            </>
+          ) : (
+            <>
+              <div style={{ position: "relative", marginBottom: 14 }}>
+                <Phone size={20} color={C.muted} style={{ position: "absolute", left: 14, top: 16 }} />
+                <input style={bigInput} placeholder="Phone number" type="tel" inputMode="tel" value={phone} onChange={e => setPhone(e.target.value)} />
+              </div>
+              <div style={{ fontFamily: "'IBM Plex Sans', sans-serif", fontSize: 12.5, color: C.muted, marginBottom: 6 }}>
+                Answer your security question
+              </div>
+              <div style={{ position: "relative", marginBottom: 14 }}>
+                <input style={bigInput} placeholder="Your answer" value={forgotAnswer} onChange={e => setForgotAnswer(e.target.value)} />
+              </div>
+              <div style={{ position: "relative", marginBottom: 18 }}>
+                <Lock size={20} color={C.muted} style={{ position: "absolute", left: 14, top: 16 }} />
+                <input style={bigInput} placeholder="New 4-number PIN" type="password" inputMode="numeric" maxLength={6} value={forgotNewPin} onChange={e => setForgotNewPin(e.target.value)} />
+              </div>
+
+              {error && (
+                <div style={{ color: C.warn, fontFamily: "'IBM Plex Sans', sans-serif", fontSize: 13, marginBottom: 14, textAlign: "center" }}>
+                  {error}
+                </div>
+              )}
+
+              <button type="submit" style={bigButton} disabled={loading}>
+                {loading ? "Please wait..." : "Reset PIN"}
+              </button>
+            </>
+          )}
+
+          <div style={{ textAlign: "center", marginTop: 18 }}>
+            <button type="button" onClick={() => { setMode("login"); setError(""); }}
+              style={{ background: "none", border: "none", color: C.good, fontFamily: "'IBM Plex Sans', sans-serif", fontSize: 13.5, cursor: "pointer" }}>
+              Back to sign in
+            </button>
+          </div>
+        </form>
+      ) : (
       <form onSubmit={handleSubmit} style={{ width: "100%", maxWidth: 380 }}>
         <div style={{ textAlign: "center", marginBottom: 28 }}>
           <div style={{ fontFamily: "'Space Grotesk', sans-serif", fontSize: 26, fontWeight: 700, color: C.text }}>Yieldline</div>
@@ -146,7 +323,17 @@ export default function Auth({ onSignedIn }) {
             {mode === "login" ? "New here? Create an account" : "Already have an account? Sign in"}
           </button>
         </div>
+
+        {mode === "login" && (
+          <div style={{ textAlign: "center", marginTop: 10 }}>
+            <button type="button" onClick={() => { setMode("forgot"); setError(""); }}
+              style={{ background: "none", border: "none", color: C.muted, fontFamily: "'IBM Plex Sans', sans-serif", fontSize: 12.5, cursor: "pointer" }}>
+              Forgot your PIN?
+            </button>
+          </div>
+        )}
       </form>
+      )}
     </div>
   );
 }

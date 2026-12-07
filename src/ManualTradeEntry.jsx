@@ -25,12 +25,14 @@ function Field({ label, ...props }) {
 }
 
 export default function ManualTradeEntry({ profileId, language = "en", onSaved }) {
-  const [recordType, setRecordType] = useState("sale");
+  const [recordType, setRecordType] = useState("sale"); // "sale" | "input_purchase"
   const [vertical, setVertical] = useState("grain");
   const [inputCategory, setInputCategory] = useState("seed");
   const [label, setLabel] = useState("");
   const [amount, setAmount] = useState("");
   const [date, setDate] = useState(new Date().toISOString().split("T")[0]);
+  const [buyerName, setBuyerName] = useState("");
+  const [buyerPhone, setBuyerPhone] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [success, setSuccess] = useState(false);
@@ -43,6 +45,10 @@ export default function ManualTradeEntry({ profileId, language = "en", onSaved }
     }
     setBusy(true);
 
+    // Manually entered records start unverified, same treatment as
+    // AI-extracted ones: a trader's own unconfirmed claim shouldn't
+    // silently count toward their score until verified. See the
+    // verification workflow note in the scoring model doc.
     const { error: insertError } = await supabase.from("records").insert({
       profile_id: profileId,
       vertical,
@@ -52,7 +58,8 @@ export default function ManualTradeEntry({ profileId, language = "en", onSaved }
       label: label.trim(),
       amount: parseFloat(amount),
       record_date: date,
-      trusted: false,
+      counterparty_name: buyerName.trim() || null,
+      counterparty_phone: buyerPhone.trim() || null,
     });
 
     setBusy(false);
@@ -64,6 +71,8 @@ export default function ManualTradeEntry({ profileId, language = "en", onSaved }
     setSuccess(true);
     setLabel("");
     setAmount("");
+    setBuyerName("");
+    setBuyerPhone("");
     if (onSaved) onSaved();
     setTimeout(() => setSuccess(false), 2500);
   }
@@ -92,4 +101,60 @@ export default function ManualTradeEntry({ profileId, language = "en", onSaved }
       </div>
 
       <div style={{ display: "flex", gap: 8, marginBottom: 14 }}>
-        {["grain", "livestock"].map(v
+        {["grain", "livestock"].map(v => (
+          <button key={v} onClick={() => setVertical(v)} style={{
+            flex: 1, padding: "8px 6px", borderRadius: 8, fontSize: 12.5,
+            border: `1px solid ${vertical === v ? C.good : C.border}`,
+            background: vertical === v ? C.good : "transparent",
+            color: vertical === v ? "#0e271f" : C.muted,
+            fontFamily: "'IBM Plex Sans', sans-serif", fontWeight: 600, cursor: "pointer",
+            textTransform: "capitalize"
+          }}>
+            {v}
+          </button>
+        ))}
+      </div>
+
+      {recordType === "input_purchase" && (
+        <div style={{ display: "flex", gap: 6, marginBottom: 14, flexWrap: "wrap" }}>
+          {["seed", "fertiliser", "feed", "other"].map(c => (
+            <button key={c} onClick={() => setInputCategory(c)} style={{
+              padding: "6px 12px", borderRadius: 8, fontSize: 12,
+              border: `1px solid ${inputCategory === c ? C.good : C.border}`,
+              background: inputCategory === c ? C.good : "transparent",
+              color: inputCategory === c ? "#0e271f" : C.muted,
+              fontFamily: "'IBM Plex Sans', sans-serif", fontWeight: 600, cursor: "pointer",
+              textTransform: "capitalize"
+            }}>
+              {c}
+            </button>
+          ))}
+        </div>
+      )}
+
+      <Field
+        label={recordType === "sale" ? "What did you sell? (e.g. 2 bags of maize to Alhaji Musa)" : "What did you buy?"}
+        value={label} onChange={e => setLabel(e.target.value)} placeholder="Describe it in your own words"
+      />
+      <Field label="Amount (₦)" type="number" value={amount} onChange={e => setAmount(e.target.value)} placeholder="0.00" />
+      <Field label="Date" type="date" value={date} onChange={e => setDate(e.target.value)} />
+      <Field label={t("buyer_name", language)} value={buyerName} onChange={e => setBuyerName(e.target.value)} placeholder={recordType === "sale" ? "e.g. Alhaji Musa" : "e.g. the seller"} />
+      <Field label={t("buyer_phone", language)} type="tel" value={buyerPhone} onChange={e => setBuyerPhone(e.target.value)} placeholder="08012345678" />
+      <div style={{ fontFamily: "'IBM Plex Sans', sans-serif", fontSize: 12, color: C.muted, marginTop: -6, marginBottom: 14 }}>
+        {t("buyer_phone_help", language)}
+      </div>
+
+      {error && <div style={{ color: C.bad, fontFamily: "'IBM Plex Sans', sans-serif", fontSize: 13, marginBottom: 8 }}>{error}</div>}
+      {success && <div style={{ color: C.good, fontFamily: "'IBM Plex Sans', sans-serif", fontSize: 13, marginBottom: 8 }}>{t("saved", language)}</div>}
+
+      <button onClick={handleSubmit} disabled={busy} style={{
+        width: "100%", padding: "13px", borderRadius: 10, border: "none",
+        background: busy ? C.border : C.good, color: busy ? C.muted : "#0e271f",
+        fontFamily: "'Space Grotesk', sans-serif", fontSize: 14, fontWeight: 700,
+        cursor: busy ? "not-allowed" : "pointer"
+      }}>
+        {busy ? "..." : t("save_record", language)}
+      </button>
+    </div>
+  );
+}

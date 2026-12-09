@@ -39,6 +39,7 @@ export default function TradeRecordRow({ r, language = "en", onChanged }) {
   const [phone, setPhone] = useState(r.counterparty_phone || "");
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
+  const [qrSrc, setQrSrc] = useState(null);
 
   const isIn = r.direction === "in";
   const status = r.verification_status || "pending";
@@ -75,6 +76,21 @@ export default function TradeRecordRow({ r, language = "en", onChanged }) {
       setTimeout(() => setNote(""), 2000);
     } catch (e) {
       setNote(confirmUrl(r.confirm_token));
+    }
+  }
+
+  // QR code of the confirm link, so a buyer standing next to the trader can
+  // scan it with their phone camera. The buyer still has to type the phone
+  // number the trader recorded, so scanning alone cannot confirm a trade.
+  async function toggleQr() {
+    if (qrSrc) { setQrSrc(null); return; }
+    try {
+      const mod = await import("qrcode");
+      const QR = mod.default || mod;
+      const url = await QR.toDataURL(confirmUrl(r.confirm_token), { width: 260, margin: 2 });
+      setQrSrc(url);
+    } catch (e) {
+      setNote("Could not make the QR code. Use the link instead.");
     }
   }
 
@@ -127,6 +143,9 @@ export default function TradeRecordRow({ r, language = "en", onChanged }) {
               <button onClick={copyLink} style={smallBtn}>
                 <Copy size={13} /> {t("copy_link", language)}
               </button>
+              <button onClick={toggleQr} style={smallBtn}>
+                {qrSrc ? "Hide QR" : "Show QR"}
+              </button>
             </div>
           ) : !showForm ? (
             <button onClick={() => setShowForm(true)} style={{ ...smallBtn, borderColor: C.warn, color: C.warn }}>
@@ -149,6 +168,14 @@ export default function TradeRecordRow({ r, language = "en", onChanged }) {
                   {busy ? "..." : t("save_record", language)}
                 </button>
                 <button onClick={() => setShowForm(false)} style={smallBtn}>Cancel</button>
+              </div>
+            </div>
+          )}
+          {qrSrc && (
+            <div style={{ marginTop: 10, textAlign: "center" }}>
+              <img src={qrSrc} alt="Scan to confirm this trade" style={{ width: 200, height: 200, background: "#fff", borderRadius: 8 }} />
+              <div style={{ fontFamily: "'IBM Plex Sans', sans-serif", fontSize: 12, color: C.muted, marginTop: 6 }}>
+                Ask the buyer to scan this with their phone camera, then enter their phone number.
               </div>
             </div>
           )}

@@ -308,6 +308,30 @@ function SimpleYieldline() {
     );
   }
 
+  // Signed in, but no trader profile exists for this account (for example an
+  // old saved sign in after the database was reset). Show a clear way out
+  // instead of crashing.
+  if (!profile) {
+    return (
+      <div style={{ background: C.bg, minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: 24 }}>
+        <div style={{ maxWidth: 360, textAlign: "center" }}>
+          <div style={{ fontFamily: "'Space Grotesk', sans-serif", fontSize: 20, fontWeight: 700, color: C.text, marginBottom: 10 }}>
+            We could not find your account
+          </div>
+          <div style={{ fontFamily: "'IBM Plex Sans', sans-serif", fontSize: 14, color: C.muted, lineHeight: 1.5, marginBottom: 20 }}>
+            Sign out, then sign in again or create a new account.
+          </div>
+          <button onClick={() => supabase.auth.signOut()} style={{
+            padding: "13px 22px", borderRadius: 10, border: "none", background: C.good, color: "#0e271f",
+            fontFamily: "'Space Grotesk', sans-serif", fontSize: 14, fontWeight: 700, cursor: "pointer"
+          }}>
+            Sign out
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div style={{ background: C.bg, minHeight: "100vh", paddingBottom: 40 }}>
       <style>{`

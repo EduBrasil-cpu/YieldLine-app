@@ -157,6 +157,11 @@ export default function DocumentUpload({ profileId, language = "en", onRecordsAd
           <div style={{ fontFamily: "'IBM Plex Sans', sans-serif", fontSize: 13, fontWeight: 600, color: C.good, marginBottom: 6 }}>
             {result.records_created} record{result.records_created !== 1 ? "s" : ""} added
           </div>
+          {result.duplicates_skipped > 0 && (
+            <div style={{ fontFamily: "'IBM Plex Sans', sans-serif", fontSize: 12.5, color: "#E3B341", marginBottom: 6 }}>
+              {result.duplicates_skipped} duplicate{result.duplicates_skipped !== 1 ? "s" : ""} skipped. You already have {result.duplicates_skipped !== 1 ? "records" : "a record"} with the same type, amount and date.
+            </div>
+          )}
           <div style={{ fontFamily: "'IBM Plex Sans', sans-serif", fontSize: 13, color: C.text, lineHeight: 1.5 }}>
             {result.narrative}
           </div>

@@ -36,14 +36,34 @@ export default function ManualTradeEntry({ profileId, language = "en", onSaved }
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [success, setSuccess] = useState(false);
+  const [duplicateWarning, setDuplicateWarning] = useState(false);
 
-  async function handleSubmit() {
+  async function handleSubmit(skipDuplicateCheck = false) {
     setError(null);
     if (!label.trim() || !amount || parseFloat(amount) <= 0) {
       setError("Enter a description and an amount.");
       return;
     }
     setBusy(true);
+
+    // Duplicate check: same trader, type, amount and date already saved.
+    // Warn once; the trader can still choose "Save anyway".
+    if (skipDuplicateCheck !== true) {
+      const { data: existing } = await supabase
+        .from("records")
+        .select("id")
+        .eq("profile_id", profileId)
+        .eq("record_type", recordType)
+        .eq("amount", parseFloat(amount))
+        .eq("record_date", date)
+        .limit(1);
+      if (existing && existing.length > 0) {
+        setBusy(false);
+        setDuplicateWarning(true);
+        return;
+      }
+    }
+    setDuplicateWarning(false);
 
     // Manually entered records start unverified, same treatment as
     // AI-extracted ones: a trader's own unconfirmed claim shouldn't
@@ -147,7 +167,25 @@ export default function ManualTradeEntry({ profileId, language = "en", onSaved }
       {error && <div style={{ color: C.bad, fontFamily: "'IBM Plex Sans', sans-serif", fontSize: 13, marginBottom: 8 }}>{error}</div>}
       {success && <div style={{ color: C.good, fontFamily: "'IBM Plex Sans', sans-serif", fontSize: 13, marginBottom: 8 }}>{t("saved", language)}</div>}
 
-      <button onClick={handleSubmit} disabled={busy} style={{
+      {duplicateWarning && (
+        <div style={{ border: "1px solid #E3B341", borderRadius: 10, padding: "10px 12px", marginBottom: 10 }}>
+          <div style={{ color: "#E3B341", fontFamily: "'IBM Plex Sans', sans-serif", fontSize: 13, marginBottom: 8 }}>
+            You already saved a record with the same type, amount and date. Is this a different trade?
+          </div>
+          <div style={{ display: "flex", gap: 8 }}>
+            <button onClick={() => handleSubmit(true)} style={{
+              flex: 1, padding: "9px", borderRadius: 8, border: "none", background: "#E3B341", color: "#0e271f",
+              fontFamily: "'IBM Plex Sans', sans-serif", fontWeight: 600, fontSize: 13, cursor: "pointer"
+            }}>Save anyway</button>
+            <button onClick={() => setDuplicateWarning(false)} style={{
+              flex: 1, padding: "9px", borderRadius: 8, border: `1px solid ${C.border}`, background: "transparent", color: C.muted,
+              fontFamily: "'IBM Plex Sans', sans-serif", fontWeight: 600, fontSize: 13, cursor: "pointer"
+            }}>Cancel</button>
+          </div>
+        </div>
+      )}
+
+      <button onClick={() => handleSubmit()} disabled={busy} style={{
         width: "100%", padding: "13px", borderRadius: 10, border: "none",
         background: busy ? C.border : C.good, color: busy ? C.muted : "#0e271f",
         fontFamily: "'Space Grotesk', sans-serif", fontSize: 14, fontWeight: 700,

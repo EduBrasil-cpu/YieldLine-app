@@ -45,9 +45,46 @@ function buildCsv(rep) {
   rows.push(["Confidence", rep.score.confidence]);
   rows.push(["Model version", rep.score.model_version]);
   rows.push(["Explanation", rep.score.narrative]);
+  const comps = (rep.score && rep.score.breakdown && rep.score.breakdown.components) || [];
+  if (comps.length) {
+    rows.push([]);
+    rows.push(["Score breakdown"]);
+    rows.push(["Component", "Points", "Maximum", "Detail"]);
+    comps.forEach(c => rows.push([c.label, c.points, c.max, c.detail]));
+  }
+  if ((rep.references || []).length) {
+    rows.push([]);
+    rows.push(["Trade references"]);
+    rows.push(["Name", "Status", "Trades per month"]);
+    rep.references.forEach(r => rows.push([r.name, r.status, r.frequency_per_month]));
+  }
+  if ((rep.loans || []).length) {
+    rows.push([]);
+    rows.push(["Loan history"]);
+    rows.push(["Disbursed", "Purpose", "Principal", "Total repayable", "Status", "Installments paid", "Total paid"]);
+    rep.loans.forEach(l => {
+      const inst = l.installments || [];
+      const paid = inst.filter(i => Number(i.amount_paid) >= Number(i.amount_due) && Number(i.amount_due) > 0).length;
+      const totalPaid = inst.reduce((s, i) => s + Number(i.amount_paid || 0), 0);
+      rows.push([l.disbursed_on, l.purpose, l.principal, l.total_repayable, l.status, `${paid} of ${inst.length}`, totalPaid]);
+    });
+  }
+  if ((rep.batches || []).length) {
+    rows.push([]);
+    rows.push(["Batches (self reported, not scored)"]);
+    rows.push(["Name", "Commodity", "Status", "Start date", "Quantity", "Unit", "Loss rate %", "Costs", "Revenue", "Margin"]);
+    rep.batches.forEach(b => rows.push([b.name, b.commodity, b.status, b.start_date, b.current_quantity, b.unit, b.loss_rate_pct, b.costs, b.revenue, b.margin]));
+  }
   rows.push([]);
   rows.push(["Reference", "Date", "Description", "Type", "Direction", "Amount", "Status", "Other party"]);
   (rep.trades || []).forEach(t => rows.push([t.reference_code, t.record_date, t.label, t.record_type, t.direction, t.amount, t.status, t.counterparty_name]));
+  return rows.map(r => r.map(csvEscape).join(",")).join("\n");
+}
+
+function buildPortfolioCsv(list) {
+  const rows = [["Yieldline portfolio export"], ["Generated", new Date().toISOString()], []];
+  rows.push(["Trader", "State", "Score", "Confidence", "Confirmed sales", "Confirmed volume", "Last activity", "Main commodity", "Flags"]);
+  list.forEach(r => rows.push([r.name, r.state, r.score === null || r.score === undefined ? "No score" : r.score, r.score_confidence, r.trusted_sales, r.trusted_volume, r.last_activity, r.primary_vertical, (r.flags || []).join("; ")]));
   return rows.map(r => r.map(csvEscape).join(",")).join("\n");
 }
 
@@ -488,6 +525,12 @@ export default function LenderApp() {
     .filter(r => !flagOnly || (r.flags || []).length > 0)
     .sort((a, b) => (b.score ?? -1) - (a.score ?? -1));
 
+  async function exportPortfolio() {
+    // Each export is logged per trader so traders can see it in their access history.
+    await Promise.all(shown.map(r => supabase.rpc("lender_log_export", { p_profile_id: r.trader_id, p_format: "csv" })));
+    download(`yieldline-portfolio-${new Date().toISOString().split("T")[0]}.csv`, buildPortfolioCsv(shown));
+  }
+
   const wrapStyle = (
     <style>{`
       @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@700&family=IBM+Plex+Sans:wght@400;600&display=swap');
@@ -566,6 +609,9 @@ export default function LenderApp() {
             <label style={{ fontFamily: font, fontSize: 13, color: C.muted, display: "flex", alignItems: "center", gap: 6 }}>
               <input type="checkbox" checked={flagOnly} onChange={e => setFlagOnly(e.target.checked)} /> Only with risk flags
             </label>
+            {shown.length > 0 && (
+              <button onClick={exportPortfolio} style={tb}><Download size={14} /> Portfolio CSV</button>
+            )}
           </div>
 
           <div style={{ overflowX: "auto" }}>

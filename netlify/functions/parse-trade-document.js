@@ -90,7 +90,26 @@ exports.handler = async (event) => {
     const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY);
 
     const insertedRecords = [];
+    const duplicatesSkipped = [];
     for (const r of parsed.records || []) {
+      // Duplicate check: same trader, same type, same amount, same date.
+      // The same receipt uploaded twice must not count as two sales.
+      const rtype = r.record_type === "input_purchase" ? "input_purchase" : "sale";
+      const rdate = r.record_date || new Date().toISOString().split("T")[0];
+      const ramount = r.amount || 0;
+      const { data: existing } = await supabase
+        .from("records")
+        .select("id")
+        .eq("profile_id", profile_id)
+        .eq("record_type", rtype)
+        .eq("amount", ramount)
+        .eq("record_date", rdate)
+        .limit(1);
+      if (existing && existing.length > 0) {
+        duplicatesSkipped.push({ label: r.label || "Extracted trade record", amount: ramount, record_date: rdate });
+        continue;
+      }
+
       const { data, error } = await supabase
         .from("records")
         .insert({
@@ -113,6 +132,8 @@ exports.handler = async (event) => {
       statusCode: 200,
       body: JSON.stringify({
         records_created: insertedRecords.length,
+        duplicates_skipped: duplicatesSkipped.length,
+        duplicates: duplicatesSkipped,
         records: insertedRecords,
         narrative: parsed.narrative || "",
       }),

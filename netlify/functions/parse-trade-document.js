@@ -30,11 +30,15 @@ Extract every distinct trade transaction you can identify. For each one, determi
 - amount: the naira amount as a plain number, no currency symbols or commas
 - record_date: in YYYY-MM-DD format if a date is present, otherwise null
 - counterparty: the other party's name if identifiable, otherwise null
+- quantity: a plain number if the document states how many units were traded, otherwise null
+- unit: one of "bags", "kg", "tonnes", "birds", "animals", "crates", "other" if a quantity is stated, otherwise null
+- unit_price: the naira price for one unit as a plain number if stated, otherwise null
+- payment_method: one of "cash", "transfer", "pos", "mobile_money", "other" if the document says how it was paid, otherwise null
 
 Respond with ONLY valid JSON, no other text, in this exact shape:
 {
   "records": [
-    { "vertical": "...", "record_type": "...", "input_category": "...", "label": "...", "amount": 0, "record_date": "...", "counterparty": "..." }
+    { "vertical": "...", "record_type": "...", "input_category": "...", "label": "...", "amount": 0, "record_date": "...", "counterparty": "...", "quantity": null, "unit": null, "unit_price": null, "payment_method": null }
   ],
   "narrative": "A 2-3 sentence plain-language summary of what this document shows about the trader's business activity, written for a loan officer who has never met the trader. Do not mention or imply any credit score or lending decision — describe only what the document itself shows."
 }
@@ -47,7 +51,7 @@ exports.handler = async (event) => {
   }
 
   try {
-    const { profile_id, text, image_base64, image_media_type } = JSON.parse(event.body);
+    const { profile_id, text, image_base64, image_media_type, preview } = JSON.parse(event.body);
 
     if (!profile_id || (!text && !image_base64)) {
       return { statusCode: 400, body: JSON.stringify({ error: "Provide profile_id and either text or image_base64." }) };
@@ -89,6 +93,52 @@ exports.handler = async (event) => {
 
     const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY);
 
+    const UNITS = ["bags", "kg", "tonnes", "birds", "animals", "crates", "other"];
+    const METHODS = ["cash", "transfer", "pos", "mobile_money", "other"];
+    const numOrNull = (v) => (v !== null && v !== undefined && v !== "" && !isNaN(Number(v)) && Number(v) > 0 ? Number(v) : null);
+
+    // Preview mode: return what was read so the trader can check and correct
+    // it before anything is saved. Nothing is written to the database here.
+    if (preview) {
+      const proposed = [];
+      for (const r of parsed.records || []) {
+        const rtype = r.record_type === "input_purchase" ? "input_purchase" : "sale";
+        const rdate = r.record_date || new Date().toISOString().split("T")[0];
+        const ramount = Number(r.amount) || 0;
+        let duplicate = false;
+        if (ramount > 0) {
+          const { data: existing } = await supabase
+            .from("records")
+            .select("id")
+            .eq("profile_id", profile_id)
+            .eq("record_type", rtype)
+            .eq("amount", ramount)
+            .eq("record_date", rdate)
+            .limit(1);
+          duplicate = !!(existing && existing.length > 0);
+        }
+        const qty = numOrNull(r.quantity);
+        proposed.push({
+          vertical: r.vertical === "livestock" ? "livestock" : "grain",
+          record_type: rtype,
+          input_category: rtype === "input_purchase" ? (["seed", "fertiliser", "feed", "other"].includes(r.input_category) ? r.input_category : "other") : null,
+          label: r.label || "Extracted trade record",
+          amount: ramount,
+          record_date: rdate,
+          counterparty: r.counterparty || "",
+          quantity: qty,
+          unit: qty && UNITS.includes(r.unit) ? r.unit : null,
+          unit_price: numOrNull(r.unit_price),
+          payment_method: METHODS.includes(r.payment_method) ? r.payment_method : null,
+          duplicate,
+        });
+      }
+      return {
+        statusCode: 200,
+        body: JSON.stringify({ preview: true, proposed, narrative: parsed.narrative || "" }),
+      };
+    }
+
     const insertedRecords = [];
     const duplicatesSkipped = [];
     for (const r of parsed.records || []) {
@@ -121,6 +171,11 @@ exports.handler = async (event) => {
           label: r.label || "Extracted trade record",
           amount: r.amount || 0,
           record_date: r.record_date || new Date().toISOString().split("T")[0],
+          counterparty_name: r.counterparty || null,
+          quantity: numOrNull(r.quantity),
+          unit: numOrNull(r.quantity) && UNITS.includes(r.unit) ? r.unit : null,
+          unit_price: numOrNull(r.unit_price),
+          payment_method: METHODS.includes(r.payment_method) ? r.payment_method : null,
           trusted: false,
         })
         .select()

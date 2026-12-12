@@ -420,9 +420,9 @@ function SimpleYieldline() {
           <ConsentCenter />
         ) : tab === "documents" ? (
           <>
-            <ManualTradeEntry profileId={profile.id} language={profile.language} onSaved={() => setReloadKey(k => k + 1)} />
+            <ManualTradeEntry profileId={profile.id} ownPhone={profile.phone} language={profile.language} onSaved={() => setReloadKey(k => k + 1)} />
             <div style={{ height: 20 }} />
-            <DocumentUpload profileId={profile.id} language={profile.language} />
+            <DocumentUpload profileId={profile.id} ownPhone={profile.phone} language={profile.language} onRecordsAdded={() => setReloadKey(k => k + 1)} />
           </>
         ) : (
         <>
@@ -477,7 +477,7 @@ function SimpleYieldline() {
             </div>
           )}
           {visibleRecords.map((r) => (
-            <TradeRecordRow key={r.id} r={r} language={profile.language} onChanged={() => setReloadKey(k => k + 1)} />
+            <TradeRecordRow key={r.id} r={r} ownPhone={profile.phone} language={profile.language} onChanged={() => setReloadKey(k => k + 1)} />
           ))}
           {records.length > 0 && filteredRecords.length === 0 && (
             <div style={{ fontFamily: "'IBM Plex Sans', sans-serif", fontSize: 13, color: C.muted, padding: "12px 0" }}>

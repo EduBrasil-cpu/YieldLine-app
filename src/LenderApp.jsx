@@ -45,6 +45,7 @@ function buildCsv(rep) {
   rows.push(["Confidence", rep.score.confidence]);
   rows.push(["Model version", rep.score.model_version]);
   rows.push(["Explanation", rep.score.narrative]);
+  rows.push(["Trust flags", (rep.flags || []).length ? rep.flags.join("; ") : "None"]);
   const comps = (rep.score && rep.score.breakdown && rep.score.breakdown.components) || [];
   if (comps.length) {
     rows.push([]);
@@ -403,6 +404,16 @@ function Report({ traderId, onClose }) {
                 </div>
               </Card>
             </div>
+
+            {(rep.flags || []).length > 0 && (
+              <Card style={{ marginBottom: 14, border: `1px solid ${C.warn}` }}>
+                <div style={{ fontFamily: font, fontSize: 12, color: C.warn, fontWeight: 700, marginBottom: 6 }}>Trust flags</div>
+                {rep.flags.map(f => (
+                  <div key={f} style={{ fontFamily: font, fontSize: 13, color: C.text, marginBottom: 3 }}>{f}</div>
+                ))}
+                <div style={{ fontFamily: font, fontSize: 11.5, color: C.muted, marginTop: 6 }}>Flags are signals to review, not proof of fraud.</div>
+              </Card>
+            )}
 
             {rep.score.breakdown?.components && (
               <Card style={{ marginBottom: 14 }}>

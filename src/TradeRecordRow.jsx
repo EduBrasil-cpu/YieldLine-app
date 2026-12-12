@@ -35,7 +35,9 @@ function toWhatsAppNumber(phone) {
   return digits;
 }
 
-export default function TradeRecordRow({ r, language = "en", onChanged }) {
+const last10 = (p) => String(p || "").replace(/\D/g, "").slice(-10);
+
+export default function TradeRecordRow({ r, ownPhone, language = "en", onChanged }) {
   const [showForm, setShowForm] = useState(false);
   const [name, setName] = useState(r.counterparty_name || "");
   const [phone, setPhone] = useState(r.counterparty_phone || "");
@@ -49,6 +51,7 @@ export default function TradeRecordRow({ r, language = "en", onChanged }) {
 
   async function saveBuyer() {
     if (!phone.trim()) { setNote("Enter their phone number."); return; }
+    if (ownPhone && last10(phone) === last10(ownPhone)) { setNote("You cannot use your own phone number as the buyer."); return; }
     setBusy(true);
     const { error } = await supabase
       .from("records")

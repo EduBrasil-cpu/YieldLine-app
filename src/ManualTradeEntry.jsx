@@ -24,7 +24,9 @@ function Field({ label, ...props }) {
   );
 }
 
-export default function ManualTradeEntry({ profileId, language = "en", onSaved }) {
+const last10 = (p) => String(p || "").replace(/\D/g, "").slice(-10);
+
+export default function ManualTradeEntry({ profileId, ownPhone, language = "en", onSaved }) {
   const [recordType, setRecordType] = useState("sale"); // "sale" | "input_purchase"
   const [vertical, setVertical] = useState("grain");
   const [inputCategory, setInputCategory] = useState("seed");
@@ -59,6 +61,10 @@ export default function ManualTradeEntry({ profileId, language = "en", onSaved }
     setError(null);
     if (!label.trim() || !amount || parseFloat(amount) <= 0) {
       setError("Enter a description and an amount.");
+      return;
+    }
+    if (buyerPhone.trim() && ownPhone && last10(buyerPhone) === last10(ownPhone)) {
+      setError("You cannot use your own phone number as the other person. Use the buyer's number.");
       return;
     }
     setBusy(true);
@@ -105,7 +111,7 @@ export default function ManualTradeEntry({ profileId, language = "en", onSaved }
 
     setBusy(false);
     if (insertError) {
-      setError("Could not save this record. Please try again.");
+      setError(/own phone/i.test(insertError.message || "") ? "You cannot use your own phone number as the other person. Use the buyer's number." : "Could not save this record. Please try again.");
       return;
     }
 

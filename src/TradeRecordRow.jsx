@@ -21,6 +21,8 @@ const STATUS_COLOR = {
   disputed: C.bad,
 };
 
+const METHOD_LABEL = { cash: "Cash", transfer: "Bank transfer", pos: "POS", mobile_money: "Mobile money", other: "Other" };
+
 function confirmUrl(token) {
   return `${window.location.origin}/confirm/${token}`;
 }
@@ -126,6 +128,17 @@ export default function TradeRecordRow({ r, language = "en", onChanged }) {
           ₦{Number(r.amount).toLocaleString()}
         </div>
       </div>
+
+      {(r.quantity || r.unit_price || r.payment_method || r.counterparty_name) && (
+        <div style={{ fontFamily: "'IBM Plex Sans', sans-serif", fontSize: 12, color: C.muted, marginTop: 6, marginLeft: 38 }}>
+          {[
+            r.quantity ? `${Number(r.quantity).toLocaleString()} ${r.unit || ""}`.trim() : null,
+            r.unit_price ? `₦${Number(r.unit_price).toLocaleString()} each` : null,
+            r.payment_method ? METHOD_LABEL[r.payment_method] : null,
+            r.counterparty_name ? `${isIn ? "Buyer" : "Seller"}: ${r.counterparty_name}` : null,
+          ].filter(Boolean).join(" | ")}
+        </div>
+      )}
 
       {status === "disputed" && (
         <div style={{ fontFamily: "'IBM Plex Sans', sans-serif", fontSize: 12, color: C.bad, marginTop: 8 }}>

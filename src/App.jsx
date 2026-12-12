@@ -13,6 +13,7 @@ import { t } from "./translations";
 import TradePayments from "./TradePayments";
 import ScoreCard from "./ScoreCard";
 import TradeRecordRow from "./TradeRecordRow";
+import MyBuyers from "./MyBuyers";
 import ConsentCenter from "./ConsentCenter";
 import ConfirmTrade from "./ConfirmTrade";
 import LenderApp from "./LenderApp";
@@ -217,6 +218,9 @@ function SimpleYieldline() {
   const [group, setGroup] = useState([]);
   const [loading, setLoading] = useState(true);
   const [reloadKey, setReloadKey] = useState(0);
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all"); // all | pending | confirmed | disputed
+  const [showAllRecords, setShowAllRecords] = useState(false);
   const isGrain = type === "grain";
 
   useEffect(() => {
@@ -245,7 +249,7 @@ function SimpleYieldline() {
           .eq("profile_id", p.id)
           .eq("vertical", type)
           .order("record_date", { ascending: false })
-          .limit(5);
+          .limit(500);
         setRecords(recs || []);
 
         const { data: checklistItems } = await supabase
@@ -279,6 +283,20 @@ function SimpleYieldline() {
   const score = profile ? profile.score_total : SCORE_MIN;
   const moneyIn = records.filter(r => r.direction === "in").reduce((sum, r) => sum + Number(r.amount), 0);
   const moneyOut = records.filter(r => r.direction === "out").reduce((sum, r) => sum + Number(r.amount), 0);
+
+  const q = search.trim().toLowerCase();
+  const filteredRecords = records.filter(r => {
+    const st = r.verification_status || "pending";
+    if (statusFilter === "pending" && st !== "pending") return false;
+    if (statusFilter === "confirmed" && st !== "confirmed" && st !== "verified") return false;
+    if (statusFilter === "disputed" && st !== "disputed") return false;
+    if (!q) return true;
+    const hay = [r.label, r.counterparty_name, r.counterparty_phone, r.record_date, String(r.amount), r.payment_method, r.unit]
+      .filter(Boolean).join(" ").toLowerCase();
+    return hay.includes(q);
+  });
+  const filtering = q !== "" || statusFilter !== "all";
+  const visibleRecords = filtering || showAllRecords ? filteredRecords : filteredRecords.slice(0, 5);
 
   if (checkingSession) {
     return <div style={{ background: C.bg, minHeight: "100vh" }} />;
@@ -434,15 +452,55 @@ function SimpleYieldline() {
           <div style={{ fontFamily: "'Space Grotesk', sans-serif", fontSize: 15, fontWeight: 700, color: C.text, marginBottom: 6 }}>
             What you did recently
           </div>
-          {records.map((r) => (
+          {records.length > 0 && (
+            <div style={{ margin: "6px 0 4px" }}>
+              <input
+                value={search}
+                onChange={e => setSearch(e.target.value)}
+                placeholder="Search by name, item, amount or date"
+                style={{
+                  width: "100%", padding: "10px 12px", borderRadius: 10, border: `1px solid ${C.border}`,
+                  background: C.bg, color: C.text, fontFamily: "'IBM Plex Sans', sans-serif", fontSize: 14, marginBottom: 8
+                }}
+              />
+              <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                {[["all", "All"], ["pending", "Waiting"], ["confirmed", "Confirmed"], ["disputed", "Disputed"]].map(([k, lab]) => (
+                  <button key={k} onClick={() => setStatusFilter(k)} style={{
+                    padding: "6px 12px", borderRadius: 8, fontSize: 12.5,
+                    border: `1px solid ${statusFilter === k ? C.good : C.border}`,
+                    background: statusFilter === k ? C.good : "transparent",
+                    color: statusFilter === k ? "#0e271f" : C.muted,
+                    fontFamily: "'IBM Plex Sans', sans-serif", fontWeight: 600, cursor: "pointer"
+                  }}>{lab}</button>
+                ))}
+              </div>
+            </div>
+          )}
+          {visibleRecords.map((r) => (
             <TradeRecordRow key={r.id} r={r} language={profile.language} onChanged={() => setReloadKey(k => k + 1)} />
           ))}
+          {records.length > 0 && filteredRecords.length === 0 && (
+            <div style={{ fontFamily: "'IBM Plex Sans', sans-serif", fontSize: 13, color: C.muted, padding: "12px 0" }}>
+              Nothing matches your search.
+            </div>
+          )}
+          {!filtering && filteredRecords.length > 5 && (
+            <button onClick={() => setShowAllRecords(!showAllRecords)} style={{
+              marginTop: 10, padding: "8px 14px", borderRadius: 8, border: `1px solid ${C.border}`, background: "transparent",
+              color: C.text, fontFamily: "'IBM Plex Sans', sans-serif", fontSize: 12.5, fontWeight: 600, cursor: "pointer"
+            }}>
+              {showAllRecords ? "Show fewer" : `Show all ${filteredRecords.length}`}
+            </button>
+          )}
           {records.length === 0 && (
             <div style={{ fontFamily: "'IBM Plex Sans', sans-serif", fontSize: 13, color: C.muted, padding: "12px 0" }}>
               Nothing recorded yet. Go to Documents to log your first sale.
             </div>
           )}
         </div>
+        <div style={{ height: 22 }} />
+
+        <MyBuyers records={records} />
         <div style={{ height: 22 }} />
 
         <GroupCard members={group} />

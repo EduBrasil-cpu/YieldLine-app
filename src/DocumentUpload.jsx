@@ -229,12 +229,18 @@ export default function DocumentUpload({ profileId, ownPhone, language = "en", o
         body.image_media_type = imageFile.type || "image/jpeg";
       }
 
-      const res = await fetch("/.netlify/functions/parse-trade-document", {
+      const { data: sess } = await supabase.auth.getSession();
+      const accessToken = sess && sess.session ? sess.session.access_token : "";
+      const res = await fetch("https://bhkrnjeckpklbbrbpovh.supabase.co/functions/v1/parse-trade-document", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${accessToken}`,
+          "apikey": "sb_publishable_sIVbYD3393MmQhb3_qG6-g_sz_6xhp9",
+        },
         body: JSON.stringify(body),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({ error: "The reading service did not answer. Please try again." }));
 
       if (data.error) {
         setError(data.error);

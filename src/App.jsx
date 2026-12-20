@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import {
-  Wheat, Bird, Coins, ArrowUpCircle, ArrowDownCircle,
+  Wheat, Bird, Briefcase, Coins, ArrowUpCircle, ArrowDownCircle,
   CheckCircle2, Circle, ShieldCheck, Calendar, Star, Camera, Users, BadgeCheck, Wallet, LogOut
 } from "lucide-react";
 import { supabase } from "./supabaseClient";
@@ -14,6 +14,7 @@ import TradePayments from "./TradePayments";
 import ScoreCard from "./ScoreCard";
 import TradeRecordRow from "./TradeRecordRow";
 import MyBuyers from "./MyBuyers";
+import BusinessReport from "./BusinessReport";
 import ConsentCenter from "./ConsentCenter";
 import ConfirmTrade from "./ConfirmTrade";
 import LenderApp from "./LenderApp";
@@ -68,14 +69,15 @@ function BigToggle({ type, setType }) {
   const opts = [
     { id: "grain", label: "Grain", icon: <Wheat size={30} /> },
     { id: "livestock", label: "Birds", icon: <Bird size={30} /> },
+    { id: "services", label: "Services", icon: <Briefcase size={30} /> },
   ];
   return (
-    <div style={{ display: "flex", gap: 12, justifyContent: "center" }}>
+    <div style={{ display: "flex", gap: 10, justifyContent: "center", flexWrap: "wrap" }}>
       {opts.map(o => (
         <button key={o.id} onClick={() => setType(o.id)}
           style={{
             display: "flex", flexDirection: "column", alignItems: "center", gap: 6,
-            padding: "16px 28px", borderRadius: 14, cursor: "pointer",
+            padding: "16px 22px", borderRadius: 14, cursor: "pointer",
             background: type === o.id ? C.good : C.panel,
             color: type === o.id ? "#0e271f" : C.text,
             border: `2px solid ${type === o.id ? C.good : C.border}`,
@@ -503,11 +505,14 @@ function SimpleYieldline() {
         <MyBuyers records={records} />
         <div style={{ height: 22 }} />
 
+        <BusinessReport records={records} profile={profile} scoreText={profile && profile.score_status === "scored" ? String(score) : ""} />
+        <div style={{ height: 22 }} />
+
         <GroupCard members={group} />
         <div style={{ height: 22 }} />
 
         {/* Checklist — livestock only */}
-        {!isGrain && (
+        {type === "livestock" && (
           <div style={{ background: C.panel, border: `1px solid ${C.border}`, borderRadius: 14, padding: "16px 18px" }}>
             <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
               <ShieldCheck size={20} color={C.good} />

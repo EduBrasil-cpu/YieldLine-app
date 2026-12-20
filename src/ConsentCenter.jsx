@@ -49,8 +49,20 @@ export default function ConsentCenter() {
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState(null);
   const [error, setError] = useState("");
+  const [agg, setAgg] = useState(false);
+  const [aggBusy, setAggBusy] = useState(false);
+
+  async function toggleAgg() {
+    setAggBusy(true); setError("");
+    const next = !agg;
+    const { data, error: e } = await supabase.rpc("set_aggregate_consent", { p_allow: next });
+    setAggBusy(false);
+    if (e || !data?.ok) { setError("Could not save your choice. Try again."); return; }
+    setAgg(next);
+  }
 
   async function load() {
+    supabase.rpc("my_aggregate_consent").then(({ data }) => setAgg(data === true));
     const [{ data: a }, { data: l }] = await Promise.all([
       supabase.rpc("my_lender_access"),
       supabase.rpc("my_audit_log", { p_limit: 40 }),
@@ -121,6 +133,17 @@ export default function ConsentCenter() {
           ))}
         </div>
       )}
+
+      <div style={card}>
+        <div style={heading}>Help improve Yieldline (optional)</div>
+        <div style={body}>
+          If you agree, we may use your trade records in combined statistics, for example how much maize is traded in a region. Your name, phone number and your buyers' details are removed first, and nobody can tell the figures came from you. This is separate from lenders. It is off unless you turn it on, and you can turn it off at any time.
+        </div>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: 12 }}>
+          <span style={{ ...body, color: C.text, fontWeight: 600 }}>{agg ? "On: you agreed" : "Off"}</span>
+          <button disabled={aggBusy} onClick={toggleAgg} style={btn(!agg)}>{agg ? "Turn off" : "Turn on"}</button>
+        </div>
+      </div>
 
       <div style={card}>
         <div style={heading}>Lenders who can see your data</div>

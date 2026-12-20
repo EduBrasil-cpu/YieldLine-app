@@ -151,8 +151,8 @@ export default function ManualTradeEntry({ profileId, ownPhone, language = "en",
       </div>
 
       <div style={{ display: "flex", gap: 8, marginBottom: 14 }}>
-        {["grain", "livestock"].map(v => (
-          <button key={v} onClick={() => setVertical(v)} style={{
+        {["grain", "livestock", "services"].map(v => (
+          <button key={v} onClick={() => { setVertical(v); setUnit(v === "services" ? "jobs" : v === "livestock" ? "birds" : "bags"); }} style={{
             flex: 1, padding: "8px 6px", borderRadius: 8, fontSize: 12.5,
             border: `1px solid ${vertical === v ? C.good : C.border}`,
             background: vertical === v ? C.good : "transparent",
@@ -200,7 +200,7 @@ export default function ManualTradeEntry({ profileId, ownPhone, language = "en",
         }} />
       </div>
       <div style={{ display: "flex", gap: 6, marginBottom: 14, flexWrap: "wrap" }}>
-        {["bags", "kg", "tonnes", "birds", "animals", "crates", "other"].map(u => (
+        {(vertical === "services" ? ["jobs", "orders", "hours", "plates", "sessions", "other"] : ["bags", "kg", "tonnes", "birds", "animals", "crates", "other"]).map(u => (
           <button key={u} onClick={() => setUnit(u)} style={{
             padding: "6px 11px", borderRadius: 8, fontSize: 12,
             border: `1px solid ${unit === u ? C.good : C.border}`,

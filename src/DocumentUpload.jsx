@@ -177,6 +177,9 @@ export default function DocumentUpload({ profileId, ownPhone, language = "en", o
         unit: qty ? (r.unit || "other") : null,
         unit_price: parseFloat(r.unit_price) > 0 ? parseFloat(r.unit_price) : null,
         payment_method: r.payment_method || null,
+        commodity: r.commodity || null,
+        due_date: r.payment_method === "credit" ? (r.due_date || null) : null,
+        amount_paid: 0,
         trusted: false,
       });
       if (!insErr) created += 1;

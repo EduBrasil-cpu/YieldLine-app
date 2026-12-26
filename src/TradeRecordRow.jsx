@@ -21,7 +21,7 @@ const STATUS_COLOR = {
   disputed: C.bad,
 };
 
-const METHOD_LABEL = { cash: "Cash", transfer: "Bank transfer", pos: "POS", mobile_money: "Mobile money", other: "Other" };
+const METHOD_LABEL = { cash: "Cash", transfer: "Bank transfer", pos: "POS", mobile_money: "Mobile money", credit: "On credit", other: "Other" };
 
 function confirmUrl(token) {
   return `${window.location.origin}/confirm/${token}`;

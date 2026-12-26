@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { ShieldCheck, LogOut, Download, Printer, X, Search, AlertTriangle } from "lucide-react";
 import { supabase } from "./supabaseClient";
+import { LoanRequestsSection, CriteriaCard } from "./LenderRequests";
+import LenderMarket from "./LenderMarket";
 
 // Lender dashboard, opened at /lender. Lenders sign in with an email and
 // password created for them by Yieldline. Everything they see comes from
@@ -432,6 +434,17 @@ function Report({ traderId, onClose }) {
             )}
 
             <Card style={{ marginBottom: 14 }}>
+              <div style={{ fontFamily: head, fontSize: 15, fontWeight: 700, color: C.text, marginBottom: 4 }}>Matched trades</div>
+              <div style={{ fontFamily: font, fontSize: 12.5, color: C.muted, marginBottom: 8 }}>
+                Trades where both sides recorded the same amount and date with each other. {rep.matched_trades && rep.matched_trades.count > 0 ? `${rep.matched_trades.count} matched.` : "None yet."}
+              </div>
+              {rep.matched_trades && rep.matched_trades.items && rep.matched_trades.items.length > 0 && (
+                <div style={{ fontFamily: font, fontSize: 12.5, color: C.text, marginBottom: 14 }}>
+                  {rep.matched_trades.items.map((m, i) => (
+                    <div key={i} style={{ padding: "4px 0", borderBottom: `1px solid ${C.border}` }}>{m.date}: {naira(m.amount)}{m.quantity ? `, ${m.quantity} ${m.unit || ""}` : ""} ({m.role === "seller" ? "sold" : "bought"})</div>
+                  ))}
+                </div>
+              )}
               <div style={{ fontFamily: head, fontSize: 15, fontWeight: 700, color: C.text, marginBottom: 8 }}>Trade history (latest 50)</div>
               <div style={{ overflowX: "auto" }}>
                 <table style={{ width: "100%", borderCollapse: "collapse", fontFamily: font, fontSize: 12.5, color: C.text }}>
@@ -610,6 +623,10 @@ export default function LenderApp() {
             {reqMsg && <div style={{ fontFamily: font, fontSize: 12, color: C.muted, marginTop: 8 }}>{reqMsg}</div>}
           </Card>
         </div>
+
+        <LoanRequestsSection onOpenReport={setOpenId} onChanged={loadAll} />
+        <CriteriaCard />
+        <LenderMarket lender={lender} />
 
         <Card>
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", marginBottom: 12 }}>

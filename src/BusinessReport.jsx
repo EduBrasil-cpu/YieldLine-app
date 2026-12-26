@@ -17,7 +17,7 @@ const PERIODS = [
   { key: "all", label: "All", days: null },
 ];
 
-const METHOD_LABEL = { cash: "Cash", transfer: "Bank transfer", pos: "POS", mobile_money: "Mobile money", other: "Other", unknown: "Not stated" };
+const METHOD_LABEL = { cash: "Cash", transfer: "Bank transfer", pos: "POS", mobile_money: "Mobile money", credit: "On credit", other: "Other", unknown: "Not stated" };
 
 const naira = (n) => "₦" + Math.round(Number(n) || 0).toLocaleString();
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));

@@ -18,6 +18,17 @@ import BusinessReport from "./BusinessReport";
 import ConsentCenter from "./ConsentCenter";
 import ConfirmTrade from "./ConfirmTrade";
 import LenderApp from "./LenderApp";
+import FounderApp from "./FounderApp";
+import PendingSync from "./PendingSync";
+import PassportPage from "./PassportPage";
+import PassportCard from "./PassportCard";
+import SafeToBorrow from "./SafeToBorrow";
+import Receivables from "./Receivables";
+import BankStatement from "./BankStatement";
+import LoanRequestCard from "./LoanRequestCard";
+import TradeNetworkCard from "./TradeNetworkCard";
+import { cashIn } from "./forecast";
+import { readCache, saveCache } from "./offlineQueue";
 import LoansCard from "./LoansCard";
 import Batches from "./Batches";
 
@@ -206,6 +217,12 @@ export default function App() {
   if (path.startsWith("/lender")) {
     return <LenderApp />;
   }
+  if (path.startsWith("/passport/")) {
+    return <PassportPage token={path.split("/")[2] || ""} />;
+  }
+  if (path.startsWith("/founder")) {
+    return <FounderApp />;
+  }
   return <SimpleYieldline />;
 }
 
@@ -223,11 +240,22 @@ function SimpleYieldline() {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all"); // all | pending | confirmed | disputed
   const [showAllRecords, setShowAllRecords] = useState(false);
+  const [offlineView, setOfflineView] = useState(false);
   const isGrain = type === "grain";
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
-      setSession(session);
+      let s = session;
+      // With no network an old sign in cannot be refreshed. Keep the trader
+      // inside the app so they can still record sales; the saved copy is used.
+      if (!s && typeof navigator !== "undefined" && navigator.onLine === false) {
+        try {
+          const raw = localStorage.getItem("sb-bhkrnjeckpklbbrbpovh-auth-token");
+          const parsed = raw ? JSON.parse(raw) : null;
+          if (parsed && parsed.user) s = parsed;
+        } catch (e) {}
+      }
+      setSession(s);
       setCheckingSession(false);
     });
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
@@ -241,8 +269,23 @@ function SimpleYieldline() {
     async function load() {
       setLoading(true);
       // Each signed-in farmer sees only their own profile, enforced by RLS too.
-      const { data: profiles } = await supabase.from("profiles").select("*").eq("user_id", session.user.id).limit(1);
-      const p = profiles?.[0];
+      const uid = session.user.id;
+      const { data: profiles, error: profileError } = await supabase.from("profiles").select("*").eq("user_id", uid).limit(1);
+      let p = profiles?.[0];
+      if (!p && profileError) {
+        // No network: open with the copy saved on this phone.
+        const cached = readCache(uid);
+        if (cached && cached.profile) {
+          setOfflineView(true);
+          setProfile(cached.profile);
+          setRecords((cached.records && cached.records[type]) || []);
+          setItems(cached.items || []);
+          setGroup(cached.group || []);
+          setLoading(false);
+          return;
+        }
+      }
+      setOfflineView(false);
       setProfile(p);
       if (p) {
         const { data: recs } = await supabase
@@ -264,7 +307,10 @@ function SimpleYieldline() {
           .from("group_members")
           .select("*")
           .eq("profile_id", p.id);
-        setGroup(members?.map(m => m.member_name) || []);
+        const groupNames = members?.map(m => m.member_name) || [];
+        setGroup(groupNames);
+
+        saveCache(uid, { profile: p, items: checklistItems || [], group: groupNames, records: { [type]: recs || [] } });
       }
       setLoading(false);
     }
@@ -283,7 +329,7 @@ function SimpleYieldline() {
   // single score_total per trader rather than separate grain/livestock
   // scores.
   const score = profile ? profile.score_total : SCORE_MIN;
-  const moneyIn = records.filter(r => r.direction === "in").reduce((sum, r) => sum + Number(r.amount), 0);
+  const moneyIn = records.filter(r => r.direction === "in").reduce((sum, r) => sum + cashIn(r), 0);
   const moneyOut = records.filter(r => r.direction === "out").reduce((sum, r) => sum + Number(r.amount), 0);
 
   const q = search.trim().toLowerCase();
@@ -409,12 +455,21 @@ function SimpleYieldline() {
           ))}
         </div>
 
+        {offlineView && (
+          <div style={{ fontFamily: "'IBM Plex Sans', sans-serif", fontSize: 12, color: C.muted, textAlign: "center", marginBottom: 10 }}>
+            No network. Showing what was saved on this phone. You can still log trades in Documents.
+          </div>
+        )}
+        <PendingSync profileId={profile.id} onSynced={() => setReloadKey(k => k + 1)} />
+
         {tab === "wallet" ? (
           <WalletScreen profileId={profile.id} email={session.user.email} language={profile.language} />
         ) : tab === "pay" ? (
           <TradePayments profileId={profile.id} language={profile.language} />
         ) : tab === "business" ? (
           <>
+            <LoanRequestCard profileId={profile.id} />
+            <div style={{ height: 20 }} />
             <LoansCard />
             <Batches profileId={profile.id} />
           </>
@@ -448,6 +503,12 @@ function SimpleYieldline() {
 
         {profile.score_status === "scored" && <BorrowCard score={score} language={profile.language} />}
         {profile.score_status === "scored" && <div style={{ height: 22 }} />}
+
+        <SafeToBorrow profileId={profile.id} refreshKey={reloadKey} />
+        <div style={{ height: 22 }} />
+
+        <Receivables profileId={profile.id} traderName={profile.name} refreshKey={reloadKey} onChanged={() => setReloadKey(k => k + 1)} />
+        <BankStatement profileId={profile.id} refreshKey={reloadKey} onChanged={() => setReloadKey(k => k + 1)} />
 
         {/* Records */}
         <div style={{ background: C.panel, border: `1px solid ${C.border}`, borderRadius: 14, padding: "16px 18px" }}>
@@ -505,7 +566,13 @@ function SimpleYieldline() {
         <MyBuyers records={records} />
         <div style={{ height: 22 }} />
 
+        <TradeNetworkCard refreshKey={reloadKey} />
+        <div style={{ height: 22 }} />
+
         <BusinessReport records={records} profile={profile} scoreText={profile && profile.score_status === "scored" ? String(score) : ""} />
+        <div style={{ height: 22 }} />
+
+        <PassportCard />
         <div style={{ height: 22 }} />
 
         <GroupCard members={group} />

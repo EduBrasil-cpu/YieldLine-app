@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { supabase } from "./supabaseClient";
 import { t } from "./translations";
+import { addToQueue, newRecordId, isNetworkError, withTimeout } from "./offlineQueue";
 
 const C = {
   bg: "#0e271f",
@@ -43,6 +44,9 @@ export default function ManualTradeEntry({ profileId, ownPhone, language = "en",
   const [unit, setUnit] = useState("bags");
   const [unitPrice, setUnitPrice] = useState("");
   const [paymentMethod, setPaymentMethod] = useState(null);
+  const [savedOffline, setSavedOffline] = useState(false);
+  const [commodity, setCommodity] = useState(null);
+  const [dueDate, setDueDate] = useState(() => new Date(Date.now() + 14 * 86400000).toISOString().split("T")[0]);
 
   // If the trader gives a quantity and a price for each, work out the total.
   // They can still change the total by hand afterwards.
@@ -69,30 +73,11 @@ export default function ManualTradeEntry({ profileId, ownPhone, language = "en",
     }
     setBusy(true);
 
-    // Duplicate check: same trader, type, amount and date already saved.
-    // Warn once; the trader can still choose "Save anyway".
-    if (skipDuplicateCheck !== true) {
-      const { data: existing } = await supabase
-        .from("records")
-        .select("id")
-        .eq("profile_id", profileId)
-        .eq("record_type", recordType)
-        .eq("amount", parseFloat(amount))
-        .eq("record_date", date)
-        .limit(1);
-      if (existing && existing.length > 0) {
-        setBusy(false);
-        setDuplicateWarning(true);
-        return;
-      }
-    }
-    setDuplicateWarning(false);
-
-    // Manually entered records start unverified, same treatment as
-    // AI-extracted ones: a trader's own unconfirmed claim shouldn't
-    // silently count toward their score until verified. See the
-    // verification workflow note in the scoring model doc.
-    const { error: insertError } = await supabase.from("records").insert({
+    const isCredit = paymentMethod === "credit" && recordType === "sale";
+    if (isCredit && !dueDate) { setBusy(false); setError("Choose the date the buyer will pay."); return; }
+    const rowId = newRecordId();
+    const row = {
+      id: rowId,
       profile_id: profileId,
       vertical,
       direction: recordType === "input_purchase" ? "out" : "in",
@@ -106,8 +91,65 @@ export default function ManualTradeEntry({ profileId, ownPhone, language = "en",
       quantity: parseFloat(quantity) > 0 ? parseFloat(quantity) : null,
       unit: parseFloat(quantity) > 0 ? unit : null,
       unit_price: parseFloat(unitPrice) > 0 ? parseFloat(unitPrice) : null,
-      payment_method: paymentMethod,
-    });
+      payment_method: isCredit ? "credit" : (paymentMethod === "credit" ? null : paymentMethod),
+      due_date: isCredit ? dueDate : null,
+      amount_paid: 0,
+      commodity: vertical === "services" ? null : commodity,
+    };
+
+    // No network: keep it on this phone and send it later.
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      addToQueue(profileId, row);
+      finishSaved(true);
+      return;
+    }
+
+    // Duplicate check: same trader, type, amount and date already saved.
+    // Warn once; the trader can still choose "Save anyway".
+    if (skipDuplicateCheck !== true) {
+      try {
+        const { data: existing } = await withTimeout(
+          supabase
+            .from("records")
+            .select("id")
+            .eq("profile_id", profileId)
+            .eq("record_type", recordType)
+            .eq("amount", parseFloat(amount))
+            .eq("record_date", date)
+            .limit(1),
+          12000
+        );
+        if (existing && existing.length > 0) {
+          setBusy(false);
+          setDuplicateWarning(true);
+          return;
+        }
+      } catch (e) {
+        // Network too weak to check. Save locally below.
+        addToQueue(profileId, row);
+        finishSaved(true);
+        return;
+      }
+    }
+    setDuplicateWarning(false);
+
+    // Manually entered records start unverified, same treatment as
+    // AI-extracted ones: a trader's own unconfirmed claim shouldn't
+    // silently count toward their score until verified.
+    let insertError = null;
+    try {
+      const res = await withTimeout(supabase.from("records").insert(row), 20000);
+      insertError = res.error;
+    } catch (e) {
+      insertError = e;
+    }
+
+    if (insertError && isNetworkError(insertError)) {
+      // The record has its own id, so sending it again later cannot make a copy.
+      addToQueue(profileId, row);
+      finishSaved(true);
+      return;
+    }
 
     setBusy(false);
     if (insertError) {
@@ -115,6 +157,13 @@ export default function ManualTradeEntry({ profileId, ownPhone, language = "en",
       return;
     }
 
+    finishSaved(false);
+  }
+
+  function finishSaved(savedOffline) {
+    setBusy(false);
+    setDuplicateWarning(false);
+    setSavedOffline(savedOffline);
     setSuccess(true);
     setLabel("");
     setAmount("");
@@ -122,9 +171,9 @@ export default function ManualTradeEntry({ profileId, ownPhone, language = "en",
     setBuyerPhone("");
     setQuantity("");
     setUnitPrice("");
-    setPaymentMethod(null);
-    if (onSaved) onSaved();
-    setTimeout(() => setSuccess(false), 2500);
+    setPaymentMethod(null); setCommodity(null);
+    if (onSaved && !savedOffline) onSaved();
+    setTimeout(() => setSuccess(false), savedOffline ? 6000 : 2500);
   }
 
   return (
@@ -210,13 +259,34 @@ export default function ManualTradeEntry({ profileId, ownPhone, language = "en",
           }}>{u}</button>
         ))}
       </div>
+      {vertical !== "services" && (
+        <>
+          <div style={{ fontFamily: "'IBM Plex Sans', sans-serif", fontSize: 12.5, color: C.muted, marginBottom: 6 }}>
+            What product? (optional)
+          </div>
+          <div style={{ display: "flex", gap: 6, marginBottom: 14, flexWrap: "wrap" }}>
+            {(vertical === "livestock"
+              ? ["cattle", "goats", "sheep", "poultry", "eggs", "fish", "other"]
+              : ["maize", "rice", "sorghum", "millet", "beans", "soybeans", "cassava", "yam", "groundnut", "tomato", "pepper", "other"]
+            ).map(cm => (
+              <button key={cm} onClick={() => setCommodity(commodity === cm ? null : cm)} style={{
+                padding: "6px 11px", borderRadius: 8, fontSize: 12,
+                border: `1px solid ${commodity === cm ? C.good : C.border}`,
+                background: commodity === cm ? C.good : "transparent",
+                color: commodity === cm ? "#0e271f" : C.muted,
+                fontFamily: "'IBM Plex Sans', sans-serif", fontWeight: 600, cursor: "pointer"
+              }}>{cm}</button>
+            ))}
+          </div>
+        </>
+      )}
       <Field label="Amount (₦)" type="number" value={amount} onChange={e => setAmount(e.target.value)} placeholder="0.00" />
       <Field label="Date" type="date" value={date} onChange={e => setDate(e.target.value)} />
       <div style={{ fontFamily: "'IBM Plex Sans', sans-serif", fontSize: 12.5, color: C.muted, marginBottom: 6 }}>
         How was it paid? (optional)
       </div>
       <div style={{ display: "flex", gap: 6, marginBottom: 14, flexWrap: "wrap" }}>
-        {[["cash", "Cash"], ["transfer", "Bank transfer"], ["pos", "POS"], ["mobile_money", "Mobile money"]].map(([k, lab]) => (
+        {[["cash", "Cash"], ["transfer", "Bank transfer"], ["pos", "POS"], ["mobile_money", "Mobile money"]].concat(recordType === "sale" ? [["credit", "Not paid yet (credit)"]] : []).map(([k, lab]) => (
           <button key={k} onClick={() => setPaymentMethod(paymentMethod === k ? null : k)} style={{
             padding: "7px 12px", borderRadius: 8, fontSize: 12.5,
             border: `1px solid ${paymentMethod === k ? C.good : C.border}`,
@@ -226,6 +296,9 @@ export default function ManualTradeEntry({ profileId, ownPhone, language = "en",
           }}>{lab}</button>
         ))}
       </div>
+      {paymentMethod === "credit" && recordType === "sale" && (
+        <Field label="When will the buyer pay?" type="date" value={dueDate} onChange={e => setDueDate(e.target.value)} />
+      )}
       <Field label={t("buyer_name", language)} value={buyerName} onChange={e => setBuyerName(e.target.value)} placeholder={recordType === "sale" ? "e.g. Alhaji Musa" : "e.g. the seller"} />
       <Field label={t("buyer_phone", language)} type="tel" value={buyerPhone} onChange={e => setBuyerPhone(e.target.value)} placeholder="08012345678" />
       <div style={{ fontFamily: "'IBM Plex Sans', sans-serif", fontSize: 12, color: C.muted, marginTop: -6, marginBottom: 14 }}>
@@ -233,7 +306,7 @@ export default function ManualTradeEntry({ profileId, ownPhone, language = "en",
       </div>
 
       {error && <div style={{ color: C.bad, fontFamily: "'IBM Plex Sans', sans-serif", fontSize: 13, marginBottom: 8 }}>{error}</div>}
-      {success && <div style={{ color: C.good, fontFamily: "'IBM Plex Sans', sans-serif", fontSize: 13, marginBottom: 8 }}>{t("saved", language)}</div>}
+      {success && <div style={{ color: savedOffline ? "#E3B341" : C.good, fontFamily: "'IBM Plex Sans', sans-serif", fontSize: 13, marginBottom: 8 }}>{savedOffline ? "Saved on this phone. It will send when the network is back." : t("saved", language)}</div>}
 
       {duplicateWarning && (
         <div style={{ border: "1px solid #E3B341", borderRadius: 10, padding: "10px 12px", marginBottom: 10 }}>

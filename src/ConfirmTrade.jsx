@@ -26,6 +26,9 @@ const TEXT = {
     refSays: (n) => `${n} listed you as someone they trade with.`,
     amount: "Amount",
     date: "Date",
+    dueDate: "Payment due",
+    creditNote: "This trade was made on credit. By confirming, you agree this amount is owed and will be paid by the due date.",
+    paidSoFar: "Paid so far",
     yourPhone: "Your phone number",
     phoneHelp: "Enter the phone number the trader has for you.",
     confirm: "Yes, this happened",
@@ -48,6 +51,9 @@ const TEXT = {
     refSays: (n) => `${n} talk say una dey do business together.`,
     amount: "Amount",
     date: "Date",
+    dueDate: "Make you pay by",
+    creditNote: "Una do this trade on credit. If you confirm, you dey agree say this money dey owed and you go pay am by the due date.",
+    paidSoFar: "Wetin don pay",
     yourPhone: "Your phone number",
     phoneHelp: "Put the phone number wey the trader get for you.",
     confirm: "Yes, e happen",
@@ -163,6 +169,21 @@ export default function ConfirmTrade({ token }) {
                   <div style={{ fontFamily: "'IBM Plex Sans', sans-serif", fontSize: 13, color: C.muted, marginTop: 2 }}>
                     {s.date}: {info.record_date}
                   </div>
+                  {info.payment_method === "credit" && (
+                    <div style={{ marginTop: 8, paddingTop: 8, borderTop: `1px solid ${C.border}` }}>
+                      {info.due_date && (
+                        <div style={{ fontFamily: "'IBM Plex Sans', sans-serif", fontSize: 13, color: C.muted }}>
+                          {s.dueDate}: <span style={{ color: C.warn, fontWeight: 700 }}>{info.due_date}</span>
+                        </div>
+                      )}
+                      {Number(info.amount_paid) > 0 && (
+                        <div style={{ fontFamily: "'IBM Plex Sans', sans-serif", fontSize: 13, color: C.muted, marginTop: 2 }}>
+                          {s.paidSoFar}: ₦{Number(info.amount_paid).toLocaleString()}
+                        </div>
+                      )}
+                      <div style={{ fontFamily: "'IBM Plex Sans', sans-serif", fontSize: 12.5, color: C.text, marginTop: 6, lineHeight: 1.5 }}>{s.creditNote}</div>
+                    </div>
+                  )}
                   <div style={{ fontFamily: "'IBM Plex Sans', sans-serif", fontSize: 11, color: C.muted, marginTop: 6 }}>
                     Ref {info.reference_code}
                   </div>

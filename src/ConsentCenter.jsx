@@ -28,14 +28,21 @@ const ACTION_TEXT = {
   trade_disputed: "A buyer said one of your trades is not correct",
   reference_confirmed: "A trade reference confirmed",
   reference_declined: "A trade reference declined",
+  loan_request_created: "You sent a loan request",
+  loan_request_cancelled: "You cancelled a loan request",
+  loan_request_interested: "A lender said they are interested in your loan request",
+  passport_created: "You created a Trade Passport link",
+  passport_revoked: "You turned off your Trade Passport link",
   record_status_set: "Yieldline staff updated the check on one of your records",
 };
 
+const label = (a) => ACTION_TEXT[a] || String(a).replace(/_/g, " ");
+
 function describe(row) {
   const who = row.lender_name || "";
-  if (row.actor_type === "lender") return `${who} ${ACTION_TEXT[row.action] || row.action}`;
-  if (row.actor_type === "trader") return `${ACTION_TEXT[row.action] || row.action} ${who}`;
-  return ACTION_TEXT[row.action] || row.action;
+  if (row.actor_type === "lender") return `${who} ${label(row.action)}`;
+  if (row.actor_type === "trader") return `${label(row.action)} ${who}`;
+  return label(row.action);
 }
 
 function fmt(ts) {

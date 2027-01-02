@@ -42,7 +42,7 @@ export default function LenderMarket({ lender }) {
     <div style={{ background: C.panel, border: `1px solid ${C.border}`, borderRadius: 14, padding: "16px 18px", marginBottom: 18 }}>
       <div style={{ ...h, fontSize: 16, fontWeight: 700, color: C.text }}>{isAgg ? "Find suppliers" : "Market intelligence"}</div>
       <div style={{ ...f, fontSize: 12.5, color: C.muted, margin: "4px 0 12px" }}>
-        Built from sales that the other side confirmed in the last 90 days, from traders who agreed to share. {tab === "prices" ? "Prices appear only when at least 5 different traders are behind them." : "Names are shortened. Ask for full access through the normal request."}
+        Built from sales that the other side confirmed in the last 90 days, from traders who agreed to share. {tab === "prices" ? "Prices appear only when at least 5 different traders are behind them." : "Suppliers are shown by code. Only traders who agreed to share anonymous statistics appear."}
       </div>
       <div style={{ display: "flex", gap: 8, marginBottom: 12 }}>{tabBtn("supply", "Supplier capacity")}{tabBtn("prices", "Price index")}</div>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 10 }}>

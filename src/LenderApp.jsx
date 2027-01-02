@@ -3,6 +3,7 @@ import { ShieldCheck, LogOut, Download, Printer, X, Search, AlertTriangle } from
 import { supabase } from "./supabaseClient";
 import { LoanRequestsSection, CriteriaCard } from "./LenderRequests";
 import LenderMarket from "./LenderMarket";
+import MarketPrices from "./MarketPrices";
 
 // Lender dashboard, opened at /lender. Lenders sign in with an email and
 // password created for them by Yieldline. Everything they see comes from
@@ -627,6 +628,7 @@ export default function LenderApp() {
         <LoanRequestsSection onOpenReport={setOpenId} onChanged={loadAll} />
         <CriteriaCard />
         <LenderMarket lender={lender} />
+        <MarketPrices canSubmit={false} />
 
         <Card>
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", marginBottom: 12 }}>

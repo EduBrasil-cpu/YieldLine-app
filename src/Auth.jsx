@@ -18,6 +18,19 @@ function phoneToEmail(phone) {
   const digitsOnly = phone.replace(/\D/g, "");
   return `${digitsOnly}@yieldline.ng`;
 }
+
+// Sign in and sign up go through a Yieldline function that locks a phone number
+// for 15 minutes after 5 wrong PINs and keeps the real password off the phone.
+async function pinAuth(action, phone, pin) {
+  const res = await fetch("https://bhkrnjeckpklbbrbpovh.supabase.co/functions/v1/pin-auth", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", apikey: "sb_publishable_sIVbYD3393MmQhb3_qG6-g_sz_6xhp9" },
+    body: JSON.stringify({ action, phone, pin }),
+  });
+  const data = await res.json().catch(() => ({ error: "Sign in service is not available. Please try again." }));
+  return { status: res.status, data };
+}
+
 function pinToPassword(pin) {
   // Supabase requires 6+ characters; this pads a 4-digit PIN safely.
   return `pin-${pin}`;
@@ -189,8 +202,13 @@ export default function Auth({ onSignedIn }) {
     const password = pinToPassword(pin);
 
     if (mode === "signup") {
-      const { data, error: signUpError } = await supabase.auth.signUp({ email, password });
-      if (signUpError) { setError(signUpError.message); setLoading(false); return; }
+      let authRes;
+      try { authRes = await pinAuth("signup", phone, pin); }
+      catch (netErr) { setError("Could not reach the server. Please try again."); setLoading(false); return; }
+      if (authRes.status !== 200 || !authRes.data.session) { setError(authRes.data.error || "Could not create the account. Please try again."); setLoading(false); return; }
+      const { error: sessErr } = await supabase.auth.setSession({ access_token: authRes.data.session.access_token, refresh_token: authRes.data.session.refresh_token });
+      if (sessErr) { setError("Account created. Please sign in."); setLoading(false); return; }
+      const data = { user: { id: authRes.data.user_id } };
 
       // Create the farmer's profile row right after signup
       const { error: profileError } = await supabase.from("profiles").insert({
@@ -212,8 +230,18 @@ export default function Auth({ onSignedIn }) {
         ]);
       }
     } else {
-      const { error: signInError } = await supabase.auth.signInWithPassword({ email, password });
-      if (signInError) { setError("Phone number or PIN is not correct."); setLoading(false); return; }
+      let authRes = null;
+      try { authRes = await pinAuth("login", phone, pin); } catch (netErr) { authRes = null; }
+      if (authRes && authRes.status === 200 && authRes.data.session) {
+        const { error: sessErr } = await supabase.auth.setSession({ access_token: authRes.data.session.access_token, refresh_token: authRes.data.session.refresh_token });
+        if (sessErr) { setError("Could not sign in. Please try again."); setLoading(false); return; }
+      } else if (authRes && (authRes.status === 401 || authRes.status === 429 || authRes.status === 400)) {
+        setError(authRes.data.error || "Phone number or PIN is not correct."); setLoading(false); return;
+      } else {
+        // The sign in service did not answer. Try the old direct way so nobody is locked out by an outage.
+        const { error: signInError } = await supabase.auth.signInWithPassword({ email, password });
+        if (signInError) { setError("Phone number or PIN is not correct."); setLoading(false); return; }
+      }
     }
 
     setLoading(false);

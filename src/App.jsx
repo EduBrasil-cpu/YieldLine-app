@@ -20,6 +20,7 @@ import ConfirmTrade from "./ConfirmTrade";
 import LenderApp from "./LenderApp";
 import FounderApp from "./FounderApp";
 import PendingSync from "./PendingSync";
+import MarketPrices from "./MarketPrices";
 import PassportPage from "./PassportPage";
 import PassportCard from "./PassportCard";
 import SafeToBorrow from "./SafeToBorrow";
@@ -424,7 +425,7 @@ function SimpleYieldline() {
 
         {/* Top-level tabs */}
         <div style={{ display: "flex", gap: 8, marginBottom: 8, background: C.panel, borderRadius: 12, padding: 4 }}>
-          {["dashboard", "wallet", "pay", "documents", "business", "privacy"].map(tabKey => (
+          {["dashboard", "wallet", "pay", "documents", "business", "market", "privacy"].map(tabKey => (
             <button key={tabKey} onClick={() => setTab(tabKey)} style={{
               flex: 1, padding: "10px 0", borderRadius: 9, border: "none",
               background: tab === tabKey ? C.good : "transparent",
@@ -432,7 +433,7 @@ function SimpleYieldline() {
               fontFamily: "'Space Grotesk', sans-serif", fontSize: 10.5, fontWeight: 700,
               cursor: "pointer", textTransform: "capitalize"
             }}>
-              {tabKey === "business" ? "Business" : t(tabKey, profile.language)}
+              {tabKey === "business" ? "Business" : tabKey === "market" ? "Market" : t(tabKey, profile.language)}
             </button>
           ))}
         </div>
@@ -473,6 +474,8 @@ function SimpleYieldline() {
             <LoansCard />
             <Batches profileId={profile.id} />
           </>
+        ) : tab === "market" ? (
+          <MarketPrices profileId={profile.id} canSubmit={true} />
         ) : tab === "privacy" ? (
           <ConsentCenter />
         ) : tab === "documents" ? (
